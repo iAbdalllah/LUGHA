@@ -288,11 +288,13 @@ final class RemoteSession {
             return (n, roi, req)
         }
         try? VNImageRequestHandler(cvPixelBuffer: frame, options: [:]).perform(jobs.map(\.req))
-        var found: [(text: String, area: Int, box: CGRect)] = []
+        var found: [(text: String, area: Int, box: CGRect, tone: [Int])] = []
         var seen = Set<String>()
+        let pixels = Pixels(frame)
         for job in jobs {
             for o in job.req.results ?? [] {
-                guard let text = o.topCandidates(1).first?.string, !text.trimmingCharacters(in: .whitespaces).isEmpty else { continue }
+                guard let cand = o.topCandidates(1).first, !cand.string.trimmingCharacters(in: .whitespaces).isEmpty else { continue }
+                let text = cand.string
                 // Boxes come relative to the region read; back to the whole frame, origin top-left like the areas.
                 let r = o.boundingBox, roi = job.roi
                 let fx = roi.minX + r.minX * roi.width, fy = roi.minY + r.minY * roi.height
@@ -301,7 +303,19 @@ final class RemoteSession {
                 guard let n = boxes.firstIndex(where: { bx.midX >= $0.x && bx.midX <= $0.x + $0.w && bx.midY >= $0.y && bx.midY <= $0.y + $0.h }) else { continue }
                 // Padded regions overlap a little: the same line read twice is kept once.
                 let key = "\(Int(bx.midX * 200)):\(Int(bx.midY * 200)):\(text)"
-                if seen.insert(key).inserted { found.append((text, n, bx)) }
+                if seen.insert(key).inserted {
+                    // The game's colours around and in the line, and the speaker name's own colour ("Brian:" in pink).
+                    var tone = pixels?.tone(bx) ?? [-1, -1, 0]
+                    var name = -1
+                    if let colon = text.firstIndex(of: ":"), text.distance(from: text.startIndex, to: colon) <= 24,
+                       let nb = try? cand.boundingBox(for: text.startIndex ..< colon)?.boundingBox {
+                        let nx = roi.minX + nb.minX * roi.width, ny = roi.minY + nb.minY * roi.height
+                        let nr = CGRect(x: nx, y: 1 - (ny + nb.height * roi.height), width: nb.width * roi.width, height: nb.height * roi.height)
+                        name = pixels?.ink(nr, background: tone[0]) ?? -1
+                    }
+                    tone.append(name)
+                    found.append((text, n, bx, tone))
+                }
             }
         }
         found.sort { $0.box.minY < $1.box.minY }
@@ -309,7 +323,8 @@ final class RemoteSession {
         if lines != lastLines {
             lastLines = lines
             plugin?.emit(["type": "text", "lines": lines, "areas": found.map(\.area),
-                          "boxes": found.map { [Double($0.box.minX), Double($0.box.minY), Double($0.box.width), Double($0.box.height)] }])
+                          "boxes": found.map { [Double($0.box.minX), Double($0.box.minY), Double($0.box.width), Double($0.box.height)] },
+                          "tones": found.map(\.tone)])
         }
     }
 
@@ -322,6 +337,65 @@ final class RemoteSession {
         guard let cg = ctx.createCGImage(small, from: small.extent) else { return nil }
         return UIImage(cgImage: cg).pngData()
     }
+}
+
+/// Colour samples from a BGRA frame, for drawing the Arabic in the game's own colours. Colours are 0xRRGGBB ints.
+final class Pixels {
+    private let buffer: CVPixelBuffer
+    private let base: UnsafeMutableRawPointer
+    private let w: Int, h: Int, row: Int
+
+    init?(_ b: CVPixelBuffer) {
+        guard CVPixelBufferGetPixelFormatType(b) == kCVPixelFormatType_32BGRA else { return nil }
+        CVPixelBufferLockBaseAddress(b, .readOnly)
+        guard let p = CVPixelBufferGetBaseAddress(b) else { CVPixelBufferUnlockBaseAddress(b, .readOnly); return nil }
+        buffer = b; base = p
+        w = CVPixelBufferGetWidth(b); h = CVPixelBufferGetHeight(b); row = CVPixelBufferGetBytesPerRow(b)
+    }
+
+    deinit { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
+
+    private func at(_ x: Int, _ y: Int) -> (Int, Int, Int) {
+        let p = base.advanced(by: min(max(y, 0), h - 1) * row + min(max(x, 0), w - 1) * 4).assumingMemoryBound(to: UInt8.self)
+        return (Int(p[2]), Int(p[1]), Int(p[0]))
+    }
+
+    private static func pack(_ c: (Int, Int, Int)) -> Int { (c.0 << 16) | (c.1 << 8) | c.2 }
+    private static func dist(_ a: (Int, Int, Int), _ b: (Int, Int, Int)) -> Int { abs(a.0 - b.0) + abs(a.1 - b.1) + abs(a.2 - b.2) }
+
+    /// [background, text colour, 1 if the background is a solid plate (a box or card the game drew), else 0] for a
+    /// line's box (fractions of the frame, origin top-left). The background is read on a ring just outside the text.
+    func tone(_ r: CGRect) -> [Int] {
+        let pad = max(r.height * 0.35, 0.004)
+        let x0 = Int((r.minX - pad) * CGFloat(w)), x1 = Int((r.maxX + pad) * CGFloat(w))
+        let y0 = Int((r.minY - pad) * CGFloat(h)), y1 = Int((r.maxY + pad) * CGFloat(h))
+        var ring: [(Int, Int, Int)] = []
+        let step = max(1, (x1 - x0) / 40)
+        for x in stride(from: x0, through: x1, by: step) { ring.append(at(x, y0)); ring.append(at(x, y1)) }
+        for y in stride(from: y0, through: y1, by: max(1, (y1 - y0) / 6)) { ring.append(at(x0, y)); ring.append(at(x1, y)) }
+        guard !ring.isEmpty else { return [-1, -1, 0] }
+        let bg = (median(ring.map(\.0)), median(ring.map(\.1)), median(ring.map(\.2)))
+        // Solid: most of the ring is close to its median (a plate), not a busy picture.
+        let solid = ring.filter { Self.dist($0, bg) < 40 }.count * 10 >= ring.count * 8
+        let fg = ink(r, background: Self.pack(bg))
+        return [Self.pack(bg), fg, solid ? 1 : 0]
+    }
+
+    /// The text's colour inside [r]: the average of the pixels furthest from the background.
+    func ink(_ r: CGRect, background: Int) -> Int {
+        let bg = ((background >> 16) & 255, (background >> 8) & 255, background & 255)
+        let x0 = Int(r.minX * CGFloat(w)), x1 = Int(r.maxX * CGFloat(w)), y0 = Int(r.minY * CGFloat(h)), y1 = Int(r.maxY * CGFloat(h))
+        guard x1 > x0, y1 > y0 else { return -1 }
+        var px: [((Int, Int, Int), Int)] = []
+        let sx = max(1, (x1 - x0) / 60), sy = max(1, (y1 - y0) / 12)
+        for y in stride(from: y0, to: y1, by: sy) { for x in stride(from: x0, to: x1, by: sx) { let c = at(x, y); px.append((c, Self.dist(c, bg))) } }
+        let top = px.sorted { $0.1 > $1.1 }.prefix(max(1, px.count / 8))
+        guard let d = top.first?.1, d > 60 else { return -1 }
+        let n = top.count
+        return Self.pack((top.map(\.0.0).reduce(0, +) / n, top.map(\.0.1).reduce(0, +) / n, top.map(\.0.2).reduce(0, +) / n))
+    }
+
+    private func median(_ v: [Int]) -> Int { v.sorted()[v.count / 2] }
 }
 
 /// Annex B H.264 → VideoToolbox → BGRA pixel buffers.

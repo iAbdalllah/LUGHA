@@ -1,0 +1,19 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:lugha_mobile/game_style.dart';
+
+void main() {
+  test('each kind of game text is recognised', () {
+    // Cases from GTA VI screens.
+    expect(elementKind(english: 'For the last fifteen years we have been sitting here', box: [0.3, 0.86, 0.4, 0.03], dialogueArea: true, speaker: 'Brian'), 'subtitle');
+    expect(elementKind(english: 'RECENTER', box: [0.84, 0.77, 0.1, 0.02], dialogueArea: false), 'prompt');
+    expect(elementKind(english: 'TAKE AMMO PACK (0/3)', box: [0.66, 0.91, 0.12, 0.02], dialogueArea: false), 'prompt');
+    expect(elementKind(english: 'You can manage your loadout in your trunk', box: [0.02, 0.27, 0.22, 0.06], tone: [0x101418, 0xFFFFFF, 1, -1], dialogueArea: false), 'box');
+    expect(elementKind(english: "Get in Brian's truck", box: [0.43, 0.94, 0.14, 0.025], tone: [0x556677, 0xFFFFFF, 0, -1], dialogueArea: false), 'objective');
+    expect(elementKind(english: 'A sign on a wall', box: [0.4, 0.3, 0.1, 0.02], tone: [0x556677, 0xFFFFFF, 0, -1], dialogueArea: false), 'plain');
+  });
+
+  test('colours go to the TV as #RRGGBB, unknown ones are left out', () {
+    expect(gameFields('subtitle', [0x000000, 0xFFFFFF, 0, 0xFF3FA4]), {'kind': 'subtitle', 'bg': '#000000', 'fg': '#FFFFFF', 'solid': false, 'name_color': '#FF3FA4'});
+    expect(gameFields('plain', [-1, -1, 0, -1]), {'kind': 'plain', 'solid': false});
+  });
+}

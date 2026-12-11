@@ -12,6 +12,7 @@ import 'package:path_provider/path_provider.dart';
 
 import 'api.dart';
 import 'display.dart';
+import 'game_style.dart';
 import 'matching.dart';
 import 'l10n.dart';
 import 'sync.dart';
@@ -531,7 +532,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     final f = findLine(text, look);
     if (f != null) {
       final target = f.counter == null ? f.hit.target : '${f.hit.target} ${f.counter}';
-      final speaker = f.hit.speaker ?? f.speaker;
+      final speaker = f.hit.speaker ?? speakerName(f.speaker);
       history.insert(0, Line(text, target, speaker, DateTime.now(), entryId: f.hit.entryId, packageId: f.hit.packageId));
       if (history.length > 50) history.removeLast();
       tv?.show(target, speaker: speaker);
@@ -547,6 +548,22 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       return;
     }
     tv?.show(known.toSet().join('  ·  '));
+  }
+
+  /// The subtitle reading area (drawn over the English as a box), as opposed to hint and prompt areas.
+  bool _dialogueArea(ReadingArea a) => (a.place == 'over' || a.place == 'auto') && (a.look == 'box' || a.look == 'auto');
+
+  /// The speaker's name as the translators wrote it in the package glossary ("Brian" → "براين"); the English name
+  /// when the glossary has none. Case and a trailing dot or space from the reader don't matter.
+  String? speakerName(String? english) {
+    if (english == null || english.isEmpty) return english;
+    final key = english.trim().toLowerCase();
+    for (final p in loaded) {
+      for (final MapEntry(key: term, value: ar) in p.glossary.entries) {
+        if (term.toLowerCase() == key) return ar;
+      }
+    }
+    return english;
   }
 
   void _showByArea(RpText ev, List<ReadingArea> areas, Hit? Function(String) look) {
@@ -573,9 +590,23 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       final f = findLine(text, look);
       if (f != null) {
         target = f.counter == null ? f.hit.target : '${f.hit.target} ${f.counter}';
-        speaker = f.hit.speaker ?? f.speaker;
+        speaker = f.hit.speaker ?? speakerName(f.speaker);
         history.insert(0, Line(text, target, speaker, DateTime.now(), entryId: f.hit.entryId, packageId: f.hit.packageId));
         if (history.length > 50) history.removeLast();
+      } else if (display.display == 'game') {
+        // Game style: each line its own piece, beside its own English (a button prompt's label next to that prompt).
+        for (final n in idx.take(12)) {
+          final parts = glyphParts(ev.lines[n]).length > 1 ? glyphParts(ev.lines[n]) : [ev.lines[n].trim()];
+          final known = parts.map((p) => findLine(p, look)).whereType<Found<Hit>>()
+              .map((f) => f.counter == null ? f.hit.target : '${f.hit.target} ${f.counter}').toSet();
+          if (known.isEmpty) continue;
+          final t = known.join('  ');
+          final b = ev.boxes[n], tone = n < ev.tones.length ? ev.tones[n] : null;
+          final kind = elementKind(english: ev.lines[n], box: b, tone: tone, dialogueArea: _dialogueArea(area));
+          items.add({'text': t, 'x': b[0], 'y': b[1], 'w': b[2], 'h': b[3], 'lines': 1, 'area': area.tvStyle(), ...gameFields(kind, tone)});
+          shown.add(t);
+        }
+        continue;
       } else {
         // A list or a row of prompts: each line (or part between button icons) on its own.
         final known = [
@@ -588,7 +619,11 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       final bs = [for (final n in idx) ev.boxes[n]];
       final x = bs.map((b) => b[0]).reduce(math.min), y = bs.map((b) => b[1]).reduce(math.min);
       final r = bs.map((b) => b[0] + b[2]).reduce(math.max), b = bs.map((b) => b[1] + b[3]).reduce(math.max);
-      items.add({'text': target, 'speaker': ?speaker, 'x': x, 'y': y, 'w': r - x, 'h': b - y, 'lines': idx.length, 'area': area.tvStyle()});
+      final tone = idx.first < ev.tones.length ? ev.tones[idx.first] : null;
+      final game = display.display == 'game'
+          ? gameFields(elementKind(english: text, box: [x, y, r - x, b - y], tone: tone, dialogueArea: _dialogueArea(area), speaker: speaker), tone)
+          : const <String, Object>{};
+      items.add({'text': target, 'speaker': ?speaker, 'x': x, 'y': y, 'w': r - x, 'h': b - y, 'lines': idx.length, 'area': area.tvStyle(), ...game});
       shown.add(target);
     }
     if (items.isEmpty) {

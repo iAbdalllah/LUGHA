@@ -1,0 +1,37 @@
+/// "Game style" display: what kind of game text a read line is, so the TV can draw its Arabic in a matching style
+/// (a subtitle with the speaker in the game's colour, an objective in a frame, a copy of a hint box, a label beside a
+/// button prompt), and the game's colours as the TV wants them.
+library;
+
+/// The kinds the TV knows: 'subtitle', 'objective', 'box', 'prompt', 'plain'.
+///
+/// [box]: the English as [x, y, w, h] (fractions of the screen, origin top-left). [tone]: the colours the reader
+/// sampled, [background, text, solid plate 1/0, speaker name] (0xRRGGBB, -1 unknown). [dialogueArea]: the line came
+/// from the subtitle reading area.
+String elementKind({required String english, required List<double> box, List<int>? tone, required bool dialogueArea, String? speaker}) {
+  final words = english.trim().split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
+  final letters = english.replaceAll(RegExp('[^A-Za-z]'), '');
+  final upper = letters.replaceAll(RegExp('[^A-Z]'), '').length;
+  final cx = box[0] + box[2] / 2, bottom = box[1] + box[3];
+  if (speaker != null) return 'subtitle';
+  // "RECENTER", "TAKE AMMO PACK (0/3)", "REMOVE DESTINATION": a short all-capitals label next to a button.
+  if (letters.length >= 3 && upper * 10 >= letters.length * 9 && words.length <= 5) return 'prompt';
+  // A hint, card or menu box: the game drew a solid plate behind the text.
+  if (tone != null && tone.length > 2 && tone[2] == 1 && tone[0] >= 0) return 'box';
+  // "Get in Brian's truck", "Follow Brian": a short line low and centred, outside the subtitle band.
+  if (bottom > 0.9 && (cx - 0.5).abs() < 0.2 && words.length <= 9) return 'objective';
+  if (dialogueArea && box[1] > 0.6) return 'subtitle';
+  return 'plain';
+}
+
+/// 0xRRGGBB → "#RRGGBB"; null for unknown (-1).
+String? hexColor(int? c) => c == null || c < 0 ? null : '#${c.toRadixString(16).padLeft(6, '0').toUpperCase()}';
+
+/// The game-style fields of one TV item, from the first line's sampled colours.
+Map<String, Object> gameFields(String kind, List<int>? tone) => {
+      'kind': kind,
+      if (tone != null && tone.isNotEmpty && hexColor(tone[0]) != null) 'bg': hexColor(tone[0])!,
+      if (tone != null && tone.length > 1 && hexColor(tone[1]) != null) 'fg': hexColor(tone[1])!,
+      if (tone != null && tone.length > 2) 'solid': tone[2] == 1,
+      if (tone != null && tone.length > 3 && hexColor(tone[3]) != null) 'name_color': hexColor(tone[3])!,
+    };

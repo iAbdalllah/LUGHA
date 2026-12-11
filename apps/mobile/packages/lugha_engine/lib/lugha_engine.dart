@@ -114,10 +114,13 @@ class Hit {
 }
 
 class LoadedPackage {
-  LoadedPackage(this.packageId, this.version, this.entries);
+  LoadedPackage(this.packageId, this.version, this.entries, {this.glossary = const {}});
   final String packageId;
   final String version;
   final int entries;
+
+  /// The translators' glossary (names, places, terms): English term → the Arabic to show. Speaker names come from it.
+  final Map<String, String> glossary;
 }
 
 /// The package engine: install, load, look up.
@@ -166,7 +169,10 @@ class Engine {
     _alive();
     final j = _call(_n, (a) => _n.load(_h, a[0]), [packagesRoot]);
     return (j['packages'] as List)
-        .map((p) => LoadedPackage(p['package_id'] as String, p['version'] as String, (p['entries'] as num).toInt()))
+        .map((p) => LoadedPackage(p['package_id'] as String, p['version'] as String, (p['entries'] as num).toInt(), glossary: {
+              for (final g in (p['glossary'] as List?) ?? const [])
+                if ((g['term'] as String?)?.isNotEmpty == true) g['term'] as String: (g['translation'] as String?) ?? g['term'] as String,
+            }))
         .toList();
   }
 

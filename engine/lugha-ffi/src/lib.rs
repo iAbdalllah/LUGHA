@@ -108,7 +108,7 @@ pub unsafe extern "C" fn lugha_load(engine: *mut LughaEngine, packages_root: *co
             match Package::open_dir(&path, &e.trust, &e.device, now()) {
                 Ok(p) => {
                     loaded.push(json!({"package_id": p.manifest.package_id, "version": p.manifest.version, "game_id": p.manifest.game_id,
-                        "entries": p.entry_count().unwrap_or(0), "profile": p.profile}));
+                        "entries": p.entry_count().unwrap_or(0), "profile": p.profile, "glossary": glossary(&p)}));
                     packages.push(p);
                 }
                 Err(x) => errors.push(json!({"dir": path.file_name().map(|n| n.to_string_lossy().to_string()), "error": x.to_string()})),
@@ -117,6 +117,17 @@ pub unsafe extern "C" fn lugha_load(engine: *mut LughaEngine, packages_root: *co
     }
     e.matcher = Matcher::new(packages);
     out(json!({"ok": true, "packages": loaded, "errors": errors}))
+}
+
+/// The package's glossary (names, places, terms → the Arabic the translators chose): the apps show speaker names with
+/// it. Terms marked "do not translate" come back with their own spelling.
+fn glossary(p: &Package) -> Vec<serde_json::Value> {
+    let Ok(mut stmt) = p.connection().prepare("SELECT term, translation, dnt FROM glossary ORDER BY term") else { return vec![] };
+    let rows = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, Option<String>>(1)?, r.get::<_, i64>(2)?)));
+    rows.map(|it| it.flatten().map(|(term, tr, dnt)| {
+        let t = if dnt != 0 { term.clone() } else { tr.unwrap_or_else(|| term.clone()) };
+        json!({"term": term, "translation": t})
+    }).collect()).unwrap_or_default()
 }
 
 #[no_mangle]

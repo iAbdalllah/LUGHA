@@ -86,10 +86,13 @@ class RpConnected extends RpEvent {}
 /// [areas]: for each line, the index of the area it is in (into the list given to [RemotePlay.start]/[setArea]);
 /// [boxes]: where each line is (x, y, w, h as fractions of the frame). Both empty on plugins that do not report them.
 class RpText extends RpEvent {
-  RpText(this.lines, {this.areas = const [], this.boxes = const []});
+  RpText(this.lines, {this.areas = const [], this.boxes = const [], this.tones = const []});
   final List<String> lines;
   final List<int> areas;
   final List<List<double>> boxes;
+
+  /// Per line, the game's colours as 0xRRGGBB (-1 = unknown): [background, text, solid plate 1/0, speaker name].
+  final List<List<int>> tones;
 }
 
 /// The PS5 asked for its login passcode (the account has one set): call [RemotePlay.setLoginPin].
@@ -125,7 +128,8 @@ class RemotePlay {
           'connected' => RpConnected(),
           'text' => RpText((m['lines'] as List).cast<String>(),
               areas: [for (final a in (m['areas'] as List?) ?? const []) (a as num).toInt()],
-              boxes: [for (final b in (m['boxes'] as List?) ?? const []) [for (final v in b as List) (v as num).toDouble()]]),
+              boxes: [for (final b in (m['boxes'] as List?) ?? const []) [for (final v in b as List) (v as num).toDouble()]],
+              tones: [for (final t in (m['tones'] as List?) ?? const []) [for (final v in t as List) (v as num).toInt()]]),
           'pin' => RpPinRequest(m['incorrect'] == true),
           _ => RpStopped((m['reason'] as String?) ?? '', error: m['error'] == true),
         };

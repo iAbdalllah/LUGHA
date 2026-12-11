@@ -95,6 +95,7 @@ class _DisplayOptions extends StatelessWidget {
       const SizedBox(height: 6),
       SegmentedButton<String>(
         segments: [
+          ButtonSegment(value: 'game', label: Text(L.t('Game style'))),
           ButtonSegment(value: 'over', label: Text(L.t('Over the English'))),
           ButtonSegment(value: 'above', label: Text(L.t('Above the English'))),
           ButtonSegment(value: 'history', label: Text(L.t('History only'))),
@@ -102,6 +103,8 @@ class _DisplayOptions extends StatelessWidget {
         selected: {d.display},
         onSelectionChanged: (s) => app.setDisplay(d.copyWith(display: s.first)),
       ),
+      if (d.display == 'game')
+        Padding(padding: const EdgeInsets.only(top: 4), child: Text(L.t('Each translation looks like the game text it translates, in its colours, and the English stays visible.'), style: t.bodySmall)),
       if (d.display == 'history')
         Padding(padding: const EdgeInsets.only(top: 4), child: Text(L.t('Nothing over the game; the lines appear only in the history panel.'), style: t.bodySmall)),
       const SizedBox(height: 12),

@@ -176,7 +176,9 @@ class LinkServer(private val scope: CoroutineScope, private val hub: LinkHub = L
                         SubItem(o["text"]?.jsonPrimitive?.content ?: return@mapNotNull null, o["speaker"]?.jsonPrimitive?.content?.takeIf { it != "null" },
                             f("x") ?: return@mapNotNull null, f("y") ?: return@mapNotNull null, f("w") ?: 0f, f("h") ?: 0f,
                             o["lines"]?.jsonPrimitive?.content?.toIntOrNull() ?: 1, color("bg"), color("fg"),
-                            color("tone_fg"), f("tone_shade")?.coerceIn(0f, 0.8f), area)
+                            color("tone_fg"), f("tone_shade")?.coerceIn(0f, 0.8f), area,
+                            o["kind"]?.jsonPrimitive?.content?.takeIf { it in setOf("subtitle", "objective", "box", "prompt", "plain") },
+                            o["solid"]?.jsonPrimitive?.content == "true", color("name_color"))
                     }.filter { it.w > 0f && it.h > 0f }
                     hub.show(Subtitle(m["sid"]?.jsonPrimitive?.long ?: 0, m["text"]?.jsonPrimitive?.content ?: "",
                         m["speaker"]?.jsonPrimitive?.content?.takeIf { it != "null" }, System.currentTimeMillis(), items))
@@ -196,7 +198,7 @@ class LinkServer(private val scope: CoroutineScope, private val hub: LinkHub = L
                     mode = m["mode"]?.jsonPrimitive?.content ?: "native",
                     textColor = m["text_color"]?.jsonPrimitive?.content ?: "white",
                     font = m["font"]?.jsonPrimitive?.content ?: "",
-                    display = m["display"]?.jsonPrimitive?.content?.takeIf { it == "above" || it == "history" } ?: "over",
+                    display = m["display"]?.jsonPrimitive?.content?.takeIf { it == "game" || it == "above" || it == "history" } ?: "over",
                     history = m["history"]?.jsonPrimitive?.content?.takeIf { it == "left" || it == "right" } ?: "off",
                     fadeMs = (m["fade_ms"]?.jsonPrimitive?.content?.toIntOrNull() ?: 150).coerceIn(0, 1000),
                     readHold = m["read_hold"]?.jsonPrimitive?.boolean ?: true,

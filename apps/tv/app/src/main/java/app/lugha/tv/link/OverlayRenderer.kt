@@ -88,8 +88,13 @@ class OverlayRenderer(private val context: Context, private val layer: FrameLayo
         val shownAll = if (style.readHold) hold.visible(now) else items.map { it to false }
         // Lines from reading areas the player designed go by their area's rules; the rest by the general ones.
         // History only: the dialogue goes to the side panel, but instruction areas (bottom hints, top-left box) still show.
-        val (own, shown) = if (style.display == "history") shownAll.filter { it.first.area?.instructions == true } to emptyList() else shownAll.partition { it.first.area?.own == true }
-        val sc = if (style.display == "history") app.lugha.tv.ui.Scene(null, emptyList()) else scene(shown)
+        val game = style.display == "game"
+        val (own, shown) = when {
+            style.display == "history" -> shownAll.filter { it.first.area?.instructions == true } to emptyList()
+            game -> emptyList<Pair<SubItem, Boolean>>() to emptyList()
+            else -> shownAll.partition { it.first.area?.own == true }
+        }
+        val sc = if (style.display == "history" || game) app.lugha.tv.ui.Scene(null, emptyList()) else scene(shown)
         val (sw, sh) = dm.widthPixels to dm.heightPixels
         val gap = (sh * 0.006f).toInt()
         val above = style.display == "above"
@@ -210,6 +215,11 @@ class OverlayRenderer(private val context: Context, private val layer: FrameLayo
         }
         // A card whose area has nothing now: forget its slot after a while so the next line can settle afresh.
         slots.keys.retainAll(own.map { "area:" + it.first.area!!.name.ifEmpty { it.first.text } }.toSet() + slots.filter { now - it.value.at < 4000 }.keys)
+        // Game style: every piece in the look of the game text it translates, beside its English (which stays).
+        if (game) for ((i, old) in shownAll) {
+            val (key, v, r) = gamePiece(i, style, sw, sh, gap)
+            fixedOwn += Piece(key, v, r, if (old) 0.6f else 1f)
+        }
         // The subtitle block and hand-placed areas stay put; everything else makes way for them.
         val blockPieces = pieces.take(if (sc.block != null) 1 else 0)
         val ordered = blockPieces + fixedOwn + movableOwn + pieces.drop(blockPieces.size)
@@ -242,6 +252,125 @@ class OverlayRenderer(private val context: Context, private val layer: FrameLayo
         pieces.forEachIndexed { n, p -> put(p.key, p.view, rects[n], p.alpha, style.fadeMs) }
 
         if (style.readHold) hold.nextExpiry()?.let { main.postDelayed(again, (it - now).coerceIn(50, 5000)) }
+    }
+
+    // ---- Game style ----
+
+    /**
+     * One piece in the look of the game text it translates ([SubItem.kind], sent by the phone), placed so the English
+     * stays visible: a subtitle just above its English with the speaker in the game's colour; an objective above it in
+     * a frame; a copy of a hint or card box (its colours) right under the game's box; a label just left of a button
+     * prompt; anything else above its English.
+     */
+    private fun gamePiece(i: SubItem, style: OverlayStyle, sw: Int, sh: Int, gap: Int): Triple<String, View, Rect> {
+        val kind = i.kind ?: if (i.speaker != null) "subtitle" else "plain"
+        val key = "g:$kind:${i.text}"
+        val lineH = i.h * sh / i.lines.coerceAtLeast(1)
+        val v = (views[key] as? TextView) ?: TextView(context)
+        val shadow = Color.argb(230, 0, 0, 0)
+        v.apply {
+            typeface = typeface(style.font)
+            textDirection = View.TEXT_DIRECTION_RTL
+            includeFontPadding = false
+            setLineSpacing(0f, 1.08f)
+            background = null
+            setPadding(0, 0, 0, 0)
+            setShadowLayer(0f, 0f, 0f, 0)
+        }
+        val px: Float
+        val maxW: Int
+        when (kind) {
+            "subtitle", "plain" -> {
+                px = (sh * (if (kind == "subtitle") 0.03f else 0.026f) * style.fontScale).coerceIn(14f, sh * 0.06f)
+                maxW = (sw * 0.7f).toInt()
+                v.text = SpannableStringBuilder().apply {
+                    i.speaker?.let {
+                        append("‏").append(it).append(":‏ ")
+                        setSpan(ForegroundColorSpan(i.nameColor ?: amber), 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    }
+                    append(i.text)
+                }
+                v.setTextColor(Color.WHITE)
+                v.gravity = Gravity.CENTER_HORIZONTAL
+                v.setShadowLayer(px * 0.18f, 0f, px * 0.05f, shadow)
+            }
+            "objective" -> {
+                px = (lineH * 1.05f * style.fontScale).coerceIn(sh * 0.024f, sh * 0.045f)
+                maxW = (sw * 0.6f).toInt()
+                v.text = i.text
+                v.setTextColor(Color.WHITE)
+                v.typeface = Typeface.create(typeface(style.font), Typeface.BOLD)
+                v.gravity = Gravity.CENTER
+                v.background = frame(px)
+                v.setPadding((px * 0.7f).toInt(), (px * 0.32f).toInt(), (px * 0.7f).toInt(), (px * 0.32f).toInt())
+            }
+            "box" -> {
+                px = (lineH * 0.92f * style.fontScale).coerceIn(14f, sh * 0.04f)
+                maxW = ((i.w * sw) + px * 2).coerceAtLeast(sw * 0.2f).coerceAtMost(sw * 0.6f).toInt()
+                val bg = i.bg ?: style.plateRgb
+                v.text = i.text
+                v.setTextColor(readable(i.fg, bg))
+                v.gravity = Gravity.START
+                v.background = GradientDrawable().apply {
+                    setColor(Color.argb(240, Color.red(bg), Color.green(bg), Color.blue(bg)))
+                    cornerRadius = px * 0.12f
+                }
+                v.setPadding((px * 0.55f).toInt(), (px * 0.35f).toInt(), (px * 0.55f).toInt(), (px * 0.35f).toInt())
+            }
+            else -> { // prompt
+                px = (lineH * 0.95f * style.fontScale).coerceIn(14f, sh * 0.035f)
+                maxW = (sw * 0.3f).toInt()
+                v.text = i.text
+                v.setTextColor(Color.WHITE)
+                v.typeface = Typeface.create(typeface(style.font), Typeface.BOLD)
+                v.gravity = Gravity.END or Gravity.CENTER_VERTICAL
+                v.setShadowLayer(px * 0.22f, 0f, 0f, shadow)
+            }
+        }
+        v.setTextSize(TypedValue.COMPLEX_UNIT_PX, px)
+        if (kind == "box") v.minWidth = (i.w * sw + px * 1.1f).toInt().coerceAtMost(maxW) else v.minWidth = 0
+        v.maxWidth = maxW
+        v.measure(View.MeasureSpec.makeMeasureSpec(maxW, View.MeasureSpec.AT_MOST), View.MeasureSpec.UNSPECIFIED)
+        val w = v.measuredWidth
+        val h = v.measuredHeight
+        val ex = i.x * sw; val ey = i.y * sh; val ew = i.w * sw; val eh = i.h * sh
+        var left: Float
+        var top: Float
+        when (kind) {
+            "box" -> {
+                // Under the game's box (its plate reaches a little past the text), aligned with its reading edge.
+                left = ex + ew + px * 0.55f - w
+                top = ey + eh + px * 0.75f
+                if (top + h > sh) top = ey - px * 0.75f - h
+            }
+            "prompt" -> {
+                left = ex - gap * 2 - w
+                top = ey + eh / 2f - h / 2f
+            }
+            else -> {
+                left = ex + ew / 2f - w / 2f
+                top = ey - gap - h
+            }
+        }
+        val r = Rect(left.toInt().coerceIn(0, (sw - w).coerceAtLeast(0)), top.toInt().coerceIn(0, (sh - h).coerceAtLeast(0)), w, h)
+        return Triple(key, v, r)
+    }
+
+    /** The objective frame: a thin gradient border (pink → orange → blue) around a dark fill. */
+    private fun frame(px: Float): android.graphics.drawable.Drawable {
+        val edge = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(Color.rgb(255, 63, 164), Color.rgb(255, 138, 92), Color.rgb(79, 195, 247))).apply {
+            cornerRadius = px * 0.18f
+        }
+        val fill = GradientDrawable().apply { setColor(Color.argb(225, 14, 14, 20)); cornerRadius = px * 0.12f }
+        val stroke = (px * 0.1f).toInt().coerceAtLeast(3)
+        return android.graphics.drawable.LayerDrawable(arrayOf(edge, fill)).apply { setLayerInset(1, stroke, stroke, stroke, stroke) }
+    }
+
+    /** The game's text colour when it reads on [bg]; otherwise white or near-black, whichever does. */
+    private fun readable(fg: Int?, bg: Int): Int {
+        fun lum(c: Int) = (0.2126 * Color.red(c) + 0.7152 * Color.green(c) + 0.0722 * Color.blue(c)) / 255
+        if (fg != null && kotlin.math.abs(lum(fg) - lum(bg)) > 0.4) return fg
+        return if (lum(bg) > 0.6) Color.rgb(18, 18, 23) else Color.WHITE
     }
 
     /** Adds or moves a view to [r]; a new one fades in over [fadeMs]. */

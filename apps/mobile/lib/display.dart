@@ -118,8 +118,9 @@ class DisplayPrefs {
   /// Reading areas for the PS5 reader (empty: the usual subtitle band).
   final List<ReadingArea> areas;
 
-  /// 'over': the Arabic hides the English; 'above': just above it, the English stays visible; 'history': nothing over
-  /// the game, only the history panel.
+  /// 'game': each kind of text (subtitle, objective, hint box, button prompt) in a style matched to the game's own, in
+  /// its colours, next to the English, which stays visible; 'over': the Arabic hides the English; 'above': just above
+  /// it, the English stays visible; 'history': nothing over the game, only the history panel.
   final String display;
 
   /// Colour of the text boxes and the history panel on the TV, #RRGGBB.
@@ -158,7 +159,7 @@ class DisplayPrefs {
   factory DisplayPrefs.fromJson(Map<String, dynamic> j) {
     int ms(String k, int def, int lo, int hi) => ((j[k] as num?)?.toInt() ?? def).clamp(lo, hi);
     return DisplayPrefs(
-      display: const ['above', 'history'].contains(j['display']) ? j['display'] as String : 'over',
+      display: const ['game', 'above', 'history'].contains(j['display']) ? j['display'] as String : 'over',
       plateColor: RegExp(r'^#[0-9A-Fa-f]{6}$').hasMatch(j['plate_color'] as String? ?? '') ? j['plate_color'] as String : '#000000',
       history: const ['left', 'right'].contains(j['history']) ? j['history'] as String : 'off',
       readHold: j['read_hold'] as bool? ?? true,
