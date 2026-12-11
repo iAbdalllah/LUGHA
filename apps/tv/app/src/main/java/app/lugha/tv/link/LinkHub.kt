@@ -31,6 +31,8 @@ data class SubItem(
     val solid: Boolean = false,
     /** The colour the game gives the speaker's name (ARGB), when sampled. */
     val nameColor: Int? = null,
+    /** [text] with the game's keyword colours as ~x~…~s~ ("اركب ~o~الطيارة~s~"), when the line has any. */
+    val marked: String? = null,
 )
 
 /**
@@ -64,7 +66,7 @@ data class AreaStyle(
 }
 
 /** [items] place each piece over its English; empty = show [text] at the style's position. */
-data class Subtitle(val sid: Long, val text: String, val speaker: String?, val receivedAt: Long, val items: List<SubItem> = emptyList())
+data class Subtitle(val sid: Long, val text: String, val speaker: String?, val receivedAt: Long, val items: List<SubItem> = emptyList(), val marked: String? = null)
 
 data class HubState(
     val subtitle: Subtitle? = null,

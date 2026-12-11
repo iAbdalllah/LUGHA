@@ -44,6 +44,9 @@ pub struct Hit {
     pub provider_id: String,
     /// Always false for package hits; future machine providers must set it and clients must mark the line.
     pub machine_generated: bool,
+    /// [target] with the game's keyword colours as ~x~…~s~, when the line has any (packages from 1.6 on).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub marked: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -78,6 +81,8 @@ struct Last {
 pub struct Matcher {
     packages: Vec<Package>,
     entry_counts: Vec<i64>,
+    /// Per package: it has keyword colours (a `marks` table).
+    has_marks: Vec<bool>,
     cache: LruCache<String, Option<Hit>>,
     last_norm: Option<String>,
     last_hit: Option<Hit>,
@@ -98,9 +103,11 @@ struct Candidate {
 impl Matcher {
     pub fn new(packages: Vec<Package>) -> Self {
         let entry_counts = packages.iter().map(|p| p.entry_count().unwrap_or(0)).collect();
+        let has_marks = packages.iter().map(|p| crate::content::has_marks(&p.conn)).collect();
         Self {
             packages,
             entry_counts,
+            has_marks,
             cache: LruCache::new(NonZeroUsize::new(1024).unwrap()),
             last_norm: None,
             last_hit: None,
@@ -181,6 +188,7 @@ impl Matcher {
         let lines: Vec<&str> = raw.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
         if lines.len() > 1 {
             let mut parts = Vec::new();
+            let mut marked = Vec::new();
             let mut first: Option<Hit> = None;
             for line in lines {
                 let n = normalize(line);
@@ -188,6 +196,7 @@ impl Matcher {
                 match h {
                     Some(h) => {
                         parts.push(h.target.clone());
+                        marked.push(h.marked.clone().unwrap_or_else(|| h.target.clone()));
                         first.get_or_insert(h);
                     }
                     None => return (None, true),
@@ -195,6 +204,7 @@ impl Matcher {
             }
             if let Some(mut h) = first {
                 h.target = parts.join("\n");
+                h.marked = Some(marked.join("\n")).filter(|m| *m != h.target);
                 h.method = Method::Lines;
                 return (Some(h), true);
             }
@@ -312,7 +322,14 @@ impl Matcher {
     }
 
     fn hit(&self, pi: usize, c: Candidate, score: f32, method: Method) -> Hit {
+        let p = &self.packages[pi];
+        let marked = if self.has_marks[pi] {
+            p.conn.query_row("SELECT marked FROM marks WHERE entry_id = ?1", [c.id], |r| r.get::<_, String>(0)).ok()
+        } else {
+            None
+        };
         Hit {
+            marked,
             entry_id: c.id,
             package_id: self.packages[pi].manifest.package_id.clone(),
             target: c.target,

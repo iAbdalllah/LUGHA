@@ -178,10 +178,12 @@ class LinkServer(private val scope: CoroutineScope, private val hub: LinkHub = L
                             o["lines"]?.jsonPrimitive?.content?.toIntOrNull() ?: 1, color("bg"), color("fg"),
                             color("tone_fg"), f("tone_shade")?.coerceIn(0f, 0.8f), area,
                             o["kind"]?.jsonPrimitive?.content?.takeIf { it in setOf("subtitle", "objective", "box", "prompt", "plain") },
-                            o["solid"]?.jsonPrimitive?.content == "true", color("name_color"))
+                            o["solid"]?.jsonPrimitive?.content == "true", color("name_color"),
+                            o["marked"]?.jsonPrimitive?.content?.takeIf { it != "null" })
                     }.filter { it.w > 0f && it.h > 0f }
                     hub.show(Subtitle(m["sid"]?.jsonPrimitive?.long ?: 0, m["text"]?.jsonPrimitive?.content ?: "",
-                        m["speaker"]?.jsonPrimitive?.content?.takeIf { it != "null" }, System.currentTimeMillis(), items))
+                        m["speaker"]?.jsonPrimitive?.content?.takeIf { it != "null" }, System.currentTimeMillis(), items,
+                        m["marked"]?.jsonPrimitive?.content?.takeIf { it != "null" }))
                     if (m["ack"]?.jsonPrimitive?.boolean == true) {
                         hub.awaitFrame()
                         val painted = SystemClock.elapsedRealtime() - t0

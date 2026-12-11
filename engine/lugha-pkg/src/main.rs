@@ -266,7 +266,7 @@ fn bench(n: i64) -> Result<serde_json::Value, String> {
         .map(|id| {
             let len = rng.gen_range(4..14);
             let src = (0..len).map(|_| words[rng.gen_range(0..words.len())]).collect::<Vec<_>>().join(" ") + &format!(" #{id}");
-            EntryInput { id, source: src, target: format!("سطر مترجم رقم {id}"), category: "dialogues".into(), speaker: None, scene: Some(format!("s{}", id / 20)), seq: Some(id % 20), aliases: vec![] }
+            EntryInput { id, source: src, target: format!("سطر مترجم رقم {id}"), category: "dialogues".into(), speaker: None, scene: Some(format!("s{}", id / 20)), seq: Some(id % 20), aliases: vec![], marks: None }
         })
         .collect();
     let meta: BuildMeta = serde_json::from_value(json!({"game_id": "bench", "package_id": "bench-full", "version": "1.0.0",

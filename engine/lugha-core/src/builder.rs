@@ -351,16 +351,22 @@ pub fn build_full_on_disk(meta: &BuildMeta, entries: &[EntryInput], key: &KeyFil
 pub fn diff_ops(old: &Connection, meta: &BuildMeta, entries: &[EntryInput]) -> Result<Vec<Op>> {
     let new_db = build_db(meta, entries)?;
     let row = |c: &Connection, id: i64| -> Option<String> {
+        // An old base has no marks table: its lines count as having no colours.
+        let marks = if content::has_marks(c) { "(SELECT marked FROM marks WHERE entry_id = e.id)" } else { "NULL" };
         c.query_row(
-            "SELECT e.source, e.target, cat.slug, e.speaker, e.scene, e.seq,
-                    (SELECT group_concat(h, ',') FROM (SELECT hex(key_hash) AS h FROM entry_aliases WHERE entry_id = e.id ORDER BY 1))
-             FROM entries e JOIN categories cat ON cat.id = e.category_id WHERE e.id = ?1",
+            &format!(
+                "SELECT e.source, e.target, cat.slug, e.speaker, e.scene, e.seq,
+                    (SELECT group_concat(h, ',') FROM (SELECT hex(key_hash) AS h FROM entry_aliases WHERE entry_id = e.id ORDER BY 1)),
+                    {marks}
+             FROM entries e JOIN categories cat ON cat.id = e.category_id WHERE e.id = ?1"
+            ),
             [id],
             |r| {
                 Ok(format!(
-                    "{:?}|{}|{}|{:?}|{:?}|{:?}|{:?}",
+                    "{:?}|{}|{}|{:?}|{:?}|{:?}|{:?}|{:?}",
                     r.get::<_, Option<String>>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?,
-                    r.get::<_, Option<String>>(3)?, r.get::<_, Option<String>>(4)?, r.get::<_, Option<i64>>(5)?, r.get::<_, Option<String>>(6)?
+                    r.get::<_, Option<String>>(3)?, r.get::<_, Option<String>>(4)?, r.get::<_, Option<i64>>(5)?, r.get::<_, Option<String>>(6)?,
+                    r.get::<_, Option<String>>(7)?
                 ))
             },
         )

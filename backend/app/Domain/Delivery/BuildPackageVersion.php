@@ -140,7 +140,7 @@ final class BuildPackageVersion
         foreach ($rows as $t) {
             // As seen on screen: control codes out of the English, drawable Arabic, and a line the game shows as several
             // timed subtitles split into one entry each.
-            foreach (GameMarkup::segments($t->source_text, (string) $t->target_text) as $n => [$source, $target]) {
+            foreach (GameMarkup::segments($t->source_text, (string) $t->target_text) as $n => [$source, $target, $marks]) {
                 if (TextNormalizer::normalize($source) === '' || $target === '') {
                     continue;
                 }
@@ -153,6 +153,8 @@ final class BuildPackageVersion
                 fwrite($out, ($count++ ? "\n" : '').json_encode(array_filter([
                     'id' => GameMarkup::segmentId((int) $t->id, $n), 'source' => $source, 'target' => $target, 'category' => $slugs[$t->category_id],
                     'speaker' => $t->speaker, 'scene' => $t->scene_ref, 'seq' => $t->sequence_no === null ? null : (int) $t->sequence_no,
+                    // The Arabic with the game's keyword colours kept (~o~…~s~); new apps colour those words.
+                    'marks' => $marks,
                 ], fn ($v) => $v !== null), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
             }
         }

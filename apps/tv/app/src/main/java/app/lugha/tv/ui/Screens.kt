@@ -175,7 +175,7 @@ fun arabicFont(id: String): androidx.compose.ui.text.font.FontFamily? = when (id
 }
 
 @Composable
-fun SubtitleBubble(text: String, speaker: String?, fontScale: Float, bgOpacity: Float, modifier: Modifier = Modifier, maxWidth: androidx.compose.ui.unit.Dp = 1150.dp, minWidth: androidx.compose.ui.unit.Dp = 0.dp) {
+fun SubtitleBubble(text: String, speaker: String?, fontScale: Float, bgOpacity: Float, modifier: Modifier = Modifier, maxWidth: androidx.compose.ui.unit.Dp = 1150.dp, minWidth: androidx.compose.ui.unit.Dp = 0.dp, marked: String? = null) {
     // Broadcast style: white semibold Arabic with a soft shadow on a dark plate that hides the English underneath;
     // the speaker's name sits above in amber.
     val shadow = Shadow(Color.Black.copy(alpha = 0.85f), Offset(0f, 2f), 4f)
@@ -189,7 +189,7 @@ fun SubtitleBubble(text: String, speaker: String?, fontScale: Float, bgOpacity: 
                 style = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Rtl, shadow = shadow))
         }
         Text(
-            text, color = Color.White, fontSize = (48 * fontScale).sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
+            app.lugha.tv.link.KeywordColours.annotated(text, marked), color = Color.White, fontSize = (48 * fontScale).sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
             fontFamily = arabicFont(LinkHub.state.value.style.font),
             lineHeight = (66 * fontScale).sp, style = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Rtl, shadow = shadow),
         )
@@ -219,7 +219,7 @@ private fun LiveScreen(state: HubState, onSettings: () -> Unit) {
                 // No positions: centred where the game draws its English subtitle (positionY).
                 SubtitleBubble(s.text, s.speaker, state.style.fontScale, state.style.bgOpacity,
                     Modifier.align(BiasAlignment(0f, state.style.positionY * 2f - 1f)).padding(vertical = 24.dp),
-                    maxWidth = maxWidth * state.style.maxWidth)
+                    maxWidth = maxWidth * state.style.maxWidth, marked = s.marked)
             }
         }
         // Each piece over its English, never on top of another; a line the game already replaced stays a moment so it
@@ -262,7 +262,7 @@ private fun LiveScreen(state: HubState, onSettings: () -> Unit) {
                             } else {
                                 val max = (sw * i.w * 1.6f).coerceAtLeast(sw * 0.25f).coerceAtMost(sw * 0.9f)
                                 SubtitleBubble(i.text, i.speaker, scale, if (state.style.mode == "outline") 0f else state.style.bgOpacity,
-                                    maxWidth = max, minWidth = if (state.style.mode == "outline") 0.dp else cover.coerceAtMost(max))
+                                    maxWidth = max, minWidth = if (state.style.mode == "outline") 0.dp else cover.coerceAtMost(max), marked = i.marked)
                             }
                         }
                     }

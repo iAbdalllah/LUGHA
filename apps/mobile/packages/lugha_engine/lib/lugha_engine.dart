@@ -105,6 +105,9 @@ class Hit {
   Hit(this.json);
   final Map<String, dynamic> json;
   String get target => json['target'] as String;
+
+  /// [target] with the game's keyword colours kept as ~x~…~s~ ("اركب ~o~الطيارة~s~"); null when it has none.
+  String? get marked => json['marked'] as String?;
   /// The line's id in its package (= the server's translation id).
   int get entryId => (json['entry_id'] as num).toInt();
   String? get speaker => json['speaker'] as String?;

@@ -76,7 +76,7 @@ class OverlayRenderer(private val context: Context, private val layer: FrameLayo
             sub == null -> emptyList()
             sub.items.isNotEmpty() -> sub.items
             // Older senders: one line at the style's position.
-            else -> listOf(SubItem(sub.text, sub.speaker, (1f - style.maxWidth) / 2f, style.positionY - 0.025f, style.maxWidth, 0.05f, 1))
+            else -> listOf(SubItem(sub.text, sub.speaker, (1f - style.maxWidth) / 2f, style.positionY - 0.025f, style.maxWidth, 0.05f, 1, marked = sub.marked))
         }
         if (sub?.sid != lastSid || force) {
             if (sub?.sid != lastSid) {
@@ -288,7 +288,7 @@ class OverlayRenderer(private val context: Context, private val layer: FrameLayo
                         append("‏").append(it).append(":‏ ")
                         setSpan(ForegroundColorSpan(i.nameColor ?: amber), 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                     }
-                    append(i.text)
+                    append(KeywordColours.spans(i.text, i.marked))
                 }
                 v.setTextColor(Color.WHITE)
                 v.gravity = Gravity.CENTER_HORIZONTAL
@@ -297,7 +297,7 @@ class OverlayRenderer(private val context: Context, private val layer: FrameLayo
             "objective" -> {
                 px = (lineH * 1.05f * style.fontScale).coerceIn(sh * 0.024f, sh * 0.045f)
                 maxW = (sw * 0.6f).toInt()
-                v.text = i.text
+                v.text = KeywordColours.spans(i.text, i.marked)
                 v.setTextColor(Color.WHITE)
                 v.typeface = Typeface.create(typeface(style.font), Typeface.BOLD)
                 v.gravity = Gravity.CENTER
@@ -308,7 +308,7 @@ class OverlayRenderer(private val context: Context, private val layer: FrameLayo
                 px = (lineH * 0.92f * style.fontScale).coerceIn(14f, sh * 0.04f)
                 maxW = ((i.w * sw) + px * 2).coerceAtLeast(sw * 0.2f).coerceAtMost(sw * 0.6f).toInt()
                 val bg = i.bg ?: style.plateRgb
-                v.text = i.text
+                v.text = KeywordColours.spans(i.text, i.marked)
                 v.setTextColor(readable(i.fg, bg))
                 v.gravity = Gravity.START
                 v.background = GradientDrawable().apply {
@@ -320,7 +320,7 @@ class OverlayRenderer(private val context: Context, private val layer: FrameLayo
             else -> { // prompt
                 px = (lineH * 0.95f * style.fontScale).coerceIn(14f, sh * 0.035f)
                 maxW = (sw * 0.3f).toInt()
-                v.text = i.text
+                v.text = KeywordColours.spans(i.text, i.marked)
                 v.setTextColor(Color.WHITE)
                 v.typeface = Typeface.create(typeface(style.font), Typeface.BOLD)
                 v.gravity = Gravity.END or Gravity.CENTER_VERTICAL
@@ -400,13 +400,13 @@ class OverlayRenderer(private val context: Context, private val layer: FrameLayo
     }
 
     /** "Lucia: إيه" with the name in amber, on one line, right to left. */
-    private fun line(text: String, speaker: String?) = SpannableStringBuilder().apply {
+    private fun line(text: String, speaker: String?, marked: String? = null) = SpannableStringBuilder().apply {
         speaker?.let {
             append("‏").append(it).append(":‏ ")
             setSpan(ForegroundColorSpan(amber), 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             setSpan(RelativeSizeSpan(0.8f), 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
-        append(text)
+        append(KeywordColours.spans(text, marked))
     }
 
     /** Drawn straight on the picture (no plate to cover the English): the colour must adapt to what is behind it. */
@@ -510,7 +510,7 @@ class OverlayRenderer(private val context: Context, private val layer: FrameLayo
                 maxLines = if (look == "card" || look == "box" && a.place != "over") 5 else 2
                 ellipsize = android.text.TextUtils.TruncateAt.END
                 typeface = typeface(style.font)
-                text = line(i.text, i.speaker)
+                text = line(i.text, i.speaker, i.marked)
                 setTextColor(fg)
                 // Text on the picture: an outline for contrast, in the area's accent colour when it has one (a frame in
                 // the game's own colours, like the reference's "Vice City" style).
@@ -540,7 +540,7 @@ class OverlayRenderer(private val context: Context, private val layer: FrameLayo
         for ((i, old) in lines) {
             v.addView(TextView(context).apply {
                 base(px, style, i)
-                text = line(i.text, i.speaker)
+                text = line(i.text, i.speaker, i.marked)
                 setTextColor(textColor(style, i))
                 alpha = if (old) 0.55f else 1f
             }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { gravity = Gravity.CENTER_HORIZONTAL })
@@ -549,7 +549,7 @@ class OverlayRenderer(private val context: Context, private val layer: FrameLayo
 
     private fun plate(v: TextView, i: SubItem, px: Float, style: OverlayStyle) = v.apply {
         base(px, style, i)
-        this.text = line(i.text, null)
+        this.text = line(i.text, null, i.marked)
         setTextColor(textColor(style, i))
         background = background(style, i, px)
         setPadding((px * 0.3f).toInt(), (px * 0.05f).toInt(), (px * 0.3f).toInt(), (px * 0.05f).toInt())
@@ -569,7 +569,7 @@ class OverlayRenderer(private val context: Context, private val layer: FrameLayo
                 gravity = Gravity.START
                 typeface = typeface(style.font)
                 setLineSpacing(0f, 1.05f)
-                text = line(i.text, i.speaker)
+                text = line(i.text, i.speaker, i.marked)
                 setTextColor(if (lightPlate(style)) Color.rgb(18, 18, 23) else Color.WHITE)
                 // Older lines fade back; the newest is brightest.
                 alpha = 0.45f + 0.55f * (n + 1) / items.size

@@ -78,10 +78,61 @@ final class GameMarkup
         $src = $split($source);
         $tgt = $split($target);
         if (count($src) > 1 && count($src) === count($tgt) && count($src) <= 15) {
-            return array_map(fn ($s, $t) => [self::source($s), self::target($t)], $src, $tgt);
+            return array_map(fn ($s, $t) => [self::source($s), self::target($t), self::marked($t)], $src, $tgt);
         }
 
-        return [[self::source($source), self::target($target)]];
+        return [[self::source($source), self::target($target), self::marked($target)]];
+    }
+
+    /** Colour codes the game uses to pick out a keyword ("Get in the ~o~plane~s~"); ~s~ goes back to normal. */
+    private const KEY_COLOURS = 'bcfgopqry';
+
+    /**
+     * The Arabic as [target] draws it, but with the keyword colours kept as ~x~…~s~ ("اركب ~o~الطيارة~s~"), so new
+     * apps can colour the same words the game colours. Null when the line has no keyword colour.
+     */
+    public static function marked(string $text): ?string
+    {
+        $on = "\u{E000}";
+        $off = "\u{E001}";
+        $text = preg_replace_callback('/~([a-z])~/', fn ($m) => match (true) {
+            $m[1] === 's' => $off,
+            str_contains(self::KEY_COLOURS, $m[1]) => $on.$m[1],
+            default => $m[0],
+        }, $text);
+        if (! str_contains($text, $on)) {
+            return null;
+        }
+        $clean = self::target($text);
+        // Rebuild as ~x~word~s~: one colour at a time, nothing empty, every run closed.
+        $out = '';
+        $colour = null;
+        $run = '';
+        $flush = function () use (&$out, &$colour, &$run) {
+            if ($colour !== null && trim($run) !== '') {
+                preg_match('/^(\s*)(.*?)(\s*)$/us', $run, $m); // spaces stay outside the colour
+                $out .= $m[1].'~'.$colour.'~'.$m[2].'~s~'.$m[3];
+            } else {
+                $out .= $run;
+            }
+            $run = '';
+        };
+        $chars = preg_split('//u', $clean, -1, PREG_SPLIT_NO_EMPTY);
+        for ($i = 0; $i < count($chars); $i++) {
+            if ($chars[$i] === $on) {
+                $flush();
+                $colour = $chars[++$i] ?? null;
+            } elseif ($chars[$i] === $off) {
+                $flush();
+                $colour = null;
+            } else {
+                $run .= $chars[$i];
+            }
+        }
+        $flush();
+        $out = preg_replace('/ {2,}/', ' ', $out);
+
+        return str_contains($out, '~s~') ? $out : null;
     }
 
     public static function has(string $text): bool

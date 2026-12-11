@@ -27,7 +27,7 @@ class GameMarkupTest extends TestCase
         $pairs = GameMarkup::segments(
             "~sl:0:3.02~Rent's just a bullshit social construct anyways, my guy.~sl:0~Point is, fuck Brian.",
             '~sl:0:3.02~الإيجار أصلاً كلام زق.~sl:0~المهم، يلعن أبو برايان.');
-        $this->assertSame([["Rent's just a bullshit social construct anyways, my guy.", 'الإيجار أصلاً كلام زق.'], ['Point is, fuck Brian.', 'المهم، يلعن أبو برايان.']], $pairs);
+        $this->assertSame([["Rent's just a bullshit social construct anyways, my guy.", 'الإيجار أصلاً كلام زق.', null], ['Point is, fuck Brian.', 'المهم، يلعن أبو برايان.', null]], $pairs);
         $this->assertCount(1, GameMarkup::segments('~sl:0~One.~sl:1~Two.', '~sl:0~واحد واثنين.'), 'unequal segments stay one line');
         $this->assertSame(42, GameMarkup::lineId(GameMarkup::segmentId(42, 3)));
         $this->assertSame(42, GameMarkup::lineId(GameMarkup::segmentId(42, 0)));
@@ -40,7 +40,22 @@ class GameMarkupTest extends TestCase
         $this->assertSame('Alright, dude. Okay...', GameMarkup::source('In Spanish: Alright, dude. Okay...'));
         $this->assertSame('Where are you going?', GameMarkup::source('Unknown Language: Where are you going?'));
         $this->assertSame('Mission: Go to the shop', GameMarkup::source('Mission: Go to the shop'));
-        $this->assertSame([['You think you can keep up?', 'تحسب إنك تقدر تجاريني؟'], ['Not even.', 'ولا حتى.']],
+        $this->assertSame([['You think you can keep up?', 'تحسب إنك تقدر تجاريني؟', null], ['Not even.', 'ولا حتى.', null]],
             GameMarkup::segments('~sl:0:2.98~~tone~ [laughs] ~tone~You think you can keep up?~sl:0~Not even.', '~sl:0:2.98~~tone~ [يضحك] ~tone~تحسب إنك تقدر تجاريني؟~sl:0~ولا حتى.'));
+    }
+
+    public function test_keyword_colours_are_kept_for_new_apps(): void
+    {
+        $this->assertSame('اركب ~o~الطيارة~s~', GameMarkup::marked('اركب ~o~الطيارة~s~'));
+        $this->assertSame('وقّف في الـ ~o~موقف~s~', GameMarkup::marked('وقّف في الـ ~o~موقف~s~'));
+        $this->assertSame('عط ~o~أندريس~s~ مشروبه', GameMarkup::marked('عط ~o~أندريس~s~ مشروبه'));
+        // Icons, line breaks and timing go as in target(); an unclosed colour is closed; spaces stay outside.
+        $this->assertSame("روح لمحل ~b~السلاح~s~.\nاشتر ~o~مسدس~s~", GameMarkup::marked('روح ~BLIP_GUN~ لمحل ~b~السلاح~s~.~n~اشتر ~o~ مسدس'));
+        // The plain Arabic is the marked one without its codes.
+        $this->assertSame(GameMarkup::target('خذ الـ ~o~شنطة~s~ و ~b~المفتاح~s~'), preg_replace('/~[a-z]~/', '', GameMarkup::marked('خذ الـ ~o~شنطة~s~ و ~b~المفتاح~s~')));
+        // No keyword colour (grey speaker codes, timing only): nothing extra in the package.
+        $this->assertNull(GameMarkup::marked('يا ساتر...~n~~m~يا زق...'));
+        $this->assertNull(GameMarkup::marked('~sl:0~مرحبا'));
+        $this->assertSame([['Get in the plane', 'اركب الطيارة', 'اركب ~o~الطيارة~s~']], GameMarkup::segments('Get in the ~o~plane~s~', 'اركب ~o~الطيارة~s~'));
     }
 }

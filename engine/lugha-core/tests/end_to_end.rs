@@ -8,7 +8,7 @@ use lugha_core::{Error, Matcher, Package, PackageProvider, ProviderChain, Query,
 const NOW: i64 = 1_795_000_000;
 
 fn entry(id: i64, src: &str, tgt: &str, cat: &str, scene: Option<&str>, seq: Option<i64>) -> EntryInput {
-    EntryInput { id, source: src.into(), target: tgt.into(), category: cat.into(), speaker: None, scene: scene.map(Into::into), seq, aliases: vec![] }
+    EntryInput { id, source: src.into(), target: tgt.into(), category: cat.into(), speaker: None, scene: scene.map(Into::into), seq, aliases: vec![], marks: None }
 }
 
 fn entries() -> Vec<EntryInput> {
@@ -257,4 +257,36 @@ fn a_long_line_shown_in_parts_matches_from_its_start_or_end() {
     // Too short to stand for a whole line, and text that is only similar, stay unmatched.
     assert!(m.lookup(&Query::new("Hey... police?")).is_none());
     assert!(m.lookup(&Query::new("Everyone stay calm, we're going to the beach today")).is_none());
+}
+
+#[test]
+fn keyword_colours_come_with_the_hit_and_reach_old_packages_by_delta() {
+    let w = World::new();
+    let ck: [u8; 32] = crypto::random_bytes();
+    let mut list = entries();
+    list[3].marks = Some("الحق ~o~بالقافلة~s~ قبل الغروب".into());
+    let (sealed, _) = build_full(&meta("1.0.0"), &list, &w.key, &ck, None, NOW).unwrap();
+    let pkg = Package::from_lpk(&sealed.lpk, &License::parse(&w.license("1.0.0", &ck, &w.device, NOW + 60)).unwrap(), &w.trust, &w.device, NOW).unwrap();
+    let mut m = Matcher::new(vec![pkg]);
+    let hit = m.lookup(&Query::new("Catch up with the caravan before sunset")).unwrap();
+    assert_eq!(hit.target, "الحق بالقافلة قبل الغروب", "the plain Arabic is unchanged for older apps");
+    assert_eq!(hit.marked.as_deref(), Some("الحق ~o~بالقافلة~s~ قبل الغروب"));
+    assert_eq!(m.lookup(&Query::new("Continue")).unwrap().marked, None);
+
+    // A package from before keyword colours (no marks table): the diff sees the new colours, the delta adds them.
+    let old = lugha_core::builder::build_db(&meta("1.0.0"), &entries()).unwrap();
+    old.execute_batch("DROP TABLE marks").unwrap();
+    assert!(!content::has_marks(&old));
+    let ops = lugha_core::builder::diff_ops(&old, &meta("1.1.0"), &list).unwrap();
+    let upserts = ops.iter().filter(|o| matches!(o, lugha_core::delta::Op::UpsertEntry { .. })).count();
+    assert_eq!(upserts, 1, "only the coloured line changes");
+    let new = lugha_core::delta::apply(&content::to_bytes(&old).unwrap(), &serde_json::to_vec(&ops).unwrap()).unwrap();
+    let conn = content::load(&new, true).unwrap();
+    let marked: String = conn.query_row("SELECT marked FROM marks WHERE entry_id = 4", [], |r| r.get(0)).unwrap();
+    assert_eq!(marked, "الحق ~o~بالقافلة~s~ قبل الغروب");
+
+    // An older engine reading the delta JSON ignores the unknown field.
+    let json = serde_json::to_string(&list[3]).unwrap();
+    assert!(json.contains("\"marks\""));
+    assert!(!serde_json::to_string(&list[0]).unwrap().contains("marks"));
 }

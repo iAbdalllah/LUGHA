@@ -178,10 +178,11 @@ class TvSender {
   }
 
   /// Shows a line on the TV; with [waitForAck] returns the round trip until painted (ms).
-  Future<double?> show(String text, {String? speaker, bool waitForAck = false}) async {
+  /// [marked]: [text] with the game's keyword colours as ~x~…~s~ (older TVs ignore it and show [text]).
+  Future<double?> show(String text, {String? speaker, String? marked, bool waitForAck = false}) async {
     final id = _id++;
     final sw = Stopwatch()..start();
-    _send({'t': 'sub.show', 'id': id, 'sid': id, 'text': text, 'speaker': ?speaker, 'dir': 'rtl', 'ack': waitForAck});
+    _send({'t': 'sub.show', 'id': id, 'sid': id, 'text': text, 'speaker': ?speaker, 'marked': ?marked, 'dir': 'rtl', 'ack': waitForAck});
     if (!waitForAck) return null;
     while (true) {
       final r = await _receive();

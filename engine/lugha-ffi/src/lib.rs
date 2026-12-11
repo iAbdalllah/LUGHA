@@ -279,7 +279,7 @@ mod tests {
             let ck = lugha_core::crypto::random_bytes::<32>();
             let meta: BuildMeta = serde_json::from_value(json!({"game_id": "g", "package_id": "g-full", "version": "1.0.0",
                 "localization_style": "msa", "package_type": "p", "categories": ["menus"]})).unwrap();
-            let entries = vec![EntryInput { id: 1, source: "Continue".into(), target: "متابعة".into(), category: "menus".into(), speaker: None, scene: None, seq: None, aliases: vec![] }];
+            let entries = vec![EntryInput { id: 1, source: "Continue".into(), target: "متابعة".into(), category: "menus".into(), speaker: None, scene: None, seq: None, aliases: vec![], marks: None }];
             let (sealed, _) = build_full(&meta, &entries, &key, &ck, None, now()).unwrap();
             let lic = License::issue(&key.signing_key().unwrap(), "pk-ffi", &LicensePayload {
                 v: 1, license_id: "l".into(), user: "u".into(), device_fp: device.fingerprint(), package_id: "g-full".into(), version: "1.0.0".into(),

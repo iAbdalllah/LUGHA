@@ -531,11 +531,11 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     }
     final f = findLine(text, look);
     if (f != null) {
-      final target = f.counter == null ? f.hit.target : '${f.hit.target} ${f.counter}';
+      final target = _shown(f);
       final speaker = f.hit.speaker ?? speakerName(f.speaker);
       history.insert(0, Line(text, target, speaker, DateTime.now(), entryId: f.hit.entryId, packageId: f.hit.packageId));
       if (history.length > 50) history.removeLast();
-      tv?.show(target, speaker: speaker);
+      tv?.show(target, speaker: speaker, marked: _markedOrNull([f]));
       return;
     }
     // A menu or list: each line (and each prompt in a row joined by button icons) is its own entry.
@@ -549,6 +549,22 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     }
     tv?.show(known.toSet().join('  ·  '));
   }
+
+  /// Found pieces with the same Arabic once (a prompt read twice), in order.
+  List<Found<Hit>> _distinct(Iterable<Found<Hit>> fs) {
+    final seen = <String>{};
+    return [for (final f in fs) if (seen.add(_shown(f))) f];
+  }
+
+  /// The Arabic shown for a found line, with the counter the English had ("(0/3)").
+  String _shown(Found<Hit> f, {bool marked = false}) {
+    final t = marked ? (f.hit.marked ?? f.hit.target) : f.hit.target;
+    return f.counter == null ? t : '$t ${f.counter}';
+  }
+
+  /// The pieces joined like their plain text, but with keyword colours; null when none of them has any.
+  String? _markedOrNull(Iterable<Found<Hit>> fs, [String sep = '']) =>
+      fs.any((f) => f.hit.marked != null) ? fs.map((f) => _shown(f, marked: true)).join(sep) : null;
 
   /// The subtitle reading area (drawn over the English as a box), as opposed to hint and prompt areas.
   bool _dialogueArea(ReadingArea a) => (a.place == 'over' || a.place == 'auto') && (a.look == 'box' || a.look == 'auto');
@@ -586,10 +602,11 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       if (a < 0 || a >= areas.length) continue;
       final area = areas[a];
       final text = fromSpeaker([for (final n in idx) ev.lines[n]]).join(' ').trim();
-      String? target, speaker;
+      String? target, speaker, marked;
       final f = findLine(text, look);
       if (f != null) {
-        target = f.counter == null ? f.hit.target : '${f.hit.target} ${f.counter}';
+        target = _shown(f);
+        marked = _markedOrNull([f]);
         speaker = f.hit.speaker ?? speakerName(f.speaker);
         history.insert(0, Line(text, target, speaker, DateTime.now(), entryId: f.hit.entryId, packageId: f.hit.packageId));
         if (history.length > 50) history.removeLast();
@@ -597,24 +614,25 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
         // Game style: each line its own piece, beside its own English (a button prompt's label next to that prompt).
         for (final n in idx.take(12)) {
           final parts = glyphParts(ev.lines[n]).length > 1 ? glyphParts(ev.lines[n]) : [ev.lines[n].trim()];
-          final known = parts.map((p) => findLine(p, look)).whereType<Found<Hit>>()
-              .map((f) => f.counter == null ? f.hit.target : '${f.hit.target} ${f.counter}').toSet();
-          if (known.isEmpty) continue;
-          final t = known.join('  ');
+          final found = _distinct(parts.map((p) => findLine(p, look)).whereType<Found<Hit>>());
+          if (found.isEmpty) continue;
+          final t = found.map(_shown).join('  ');
+          final m = _markedOrNull(found, '  ');
           final b = ev.boxes[n], tone = n < ev.tones.length ? ev.tones[n] : null;
           final kind = elementKind(english: ev.lines[n], box: b, tone: tone, dialogueArea: _dialogueArea(area));
-          items.add({'text': t, 'x': b[0], 'y': b[1], 'w': b[2], 'h': b[3], 'lines': 1, 'area': area.tvStyle(), ...gameFields(kind, tone)});
+          items.add({'text': t, 'marked': ?m, 'x': b[0], 'y': b[1], 'w': b[2], 'h': b[3], 'lines': 1, 'area': area.tvStyle(), ...gameFields(kind, tone)});
           shown.add(t);
         }
         continue;
       } else {
         // A list or a row of prompts: each line (or part between button icons) on its own.
-        final known = [
+        final found = _distinct([
           for (final n in idx.take(12))
             for (final part in glyphParts(ev.lines[n]).length > 1 ? glyphParts(ev.lines[n]) : [ev.lines[n].trim()]) findLine(part, look),
-        ].whereType<Found<Hit>>().map((f) => f.counter == null ? f.hit.target : '${f.hit.target} ${f.counter}').toSet();
-        if (known.isEmpty) continue;
-        target = known.join('\n');
+        ].whereType<Found<Hit>>());
+        if (found.isEmpty) continue;
+        target = found.map(_shown).join('\n');
+        marked = _markedOrNull(found, '\n');
       }
       final bs = [for (final n in idx) ev.boxes[n]];
       final x = bs.map((b) => b[0]).reduce(math.min), y = bs.map((b) => b[1]).reduce(math.min);
@@ -623,7 +641,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       final game = display.display == 'game'
           ? gameFields(elementKind(english: text, box: [x, y, r - x, b - y], tone: tone, dialogueArea: _dialogueArea(area), speaker: speaker), tone)
           : const <String, Object>{};
-      items.add({'text': target, 'speaker': ?speaker, 'x': x, 'y': y, 'w': r - x, 'h': b - y, 'lines': idx.length, 'area': area.tvStyle(), ...game});
+      items.add({'text': target, 'marked': ?marked, 'speaker': ?speaker, 'x': x, 'y': y, 'w': r - x, 'h': b - y, 'lines': idx.length, 'area': area.tvStyle(), ...game});
       shown.add(target);
     }
     if (items.isEmpty) {

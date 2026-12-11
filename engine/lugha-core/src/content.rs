@@ -34,6 +34,7 @@ CREATE TABLE grams (gram INTEGER NOT NULL, entry_id INTEGER NOT NULL, PRIMARY KE
 CREATE INDEX grams_entry ON grams(entry_id);
 CREATE TABLE gram_df (gram INTEGER PRIMARY KEY, df INTEGER NOT NULL);
 CREATE TABLE glossary (term TEXT PRIMARY KEY, translation TEXT, dnt INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE marks (entry_id INTEGER PRIMARY KEY, marked TEXT NOT NULL);
 "#;
 
 /// Load a decrypted, decompressed SQLite image into a read-only in-memory connection.
@@ -77,6 +78,15 @@ pub struct EntryInput {
     pub seq: Option<i64>,
     #[serde(default)]
     pub aliases: Vec<String>,
+    /// The target with the game's keyword colours kept as ~x~…~s~ ("اركب ~o~الطيارة~s~"); `target` stays plain, so
+    /// apps that don't know colours are unaffected. Packages built before this have no `marks` table.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub marks: Option<String>,
+}
+
+/// Whether this content has the `marks` table (packages built before keyword colours don't).
+pub fn has_marks(conn: &Connection) -> bool {
+    conn.query_row("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'marks'", [], |_| Ok(())).is_ok()
 }
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize, PartialEq)]
@@ -126,6 +136,11 @@ pub fn insert_entry(conn: &Connection, e: &EntryInput, minimized: bool) -> Resul
     for g in trigrams(&norm) {
         stmt.execute(rusqlite::params![g as i64, e.id])?;
     }
+    if let Some(m) = e.marks.as_deref().filter(|m| !m.is_empty()) {
+        // A delta onto a package from before keyword colours: add the table first.
+        conn.execute("CREATE TABLE IF NOT EXISTS marks (entry_id INTEGER PRIMARY KEY, marked TEXT NOT NULL)", [])?;
+        conn.prepare_cached("INSERT OR REPLACE INTO marks (entry_id, marked) VALUES (?1, ?2)")?.execute(rusqlite::params![e.id, m])?;
+    }
     Ok(())
 }
 
@@ -133,6 +148,9 @@ pub fn delete_entry(conn: &Connection, id: i64) -> Result<()> {
     conn.execute("DELETE FROM entries WHERE id = ?1", [id])?;
     conn.execute("DELETE FROM entry_aliases WHERE entry_id = ?1", [id])?;
     conn.execute("DELETE FROM grams WHERE entry_id = ?1", [id])?;
+    if has_marks(conn) {
+        conn.execute("DELETE FROM marks WHERE entry_id = ?1", [id])?;
+    }
     Ok(())
 }
 
