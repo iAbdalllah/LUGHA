@@ -222,19 +222,31 @@ class OverlayRenderer(private val context: Context, private val layer: FrameLayo
                 val (key, v, r) = gamePiece(i, style, sw, sh, gap)
                 fixedOwn += Piece(key, v, r, if (old) 0.6f else 1f)
             }
-            // Phone messages: Arabic bubbles beside the phone, each level with its English bubble, top to bottom
-            // without overlapping (the phone stays readable). The side with more room is used.
+            // Phone messages, laid out like a chat beside the phone (the phone stays readable): a column on the side
+            // with more room, a clear gap from the phone's frame, each bubble level with its English bubble and
+            // stacked without overlapping; received messages on the column's left, sent ones on its right.
             if (messages.isNotEmpty()) {
                 val left = messages.minOf { it.first.x } * sw
                 val right = messages.maxOf { it.first.x + it.first.w } * sw
                 val onLeft = left >= sw - right
+                val frame = sw * 0.035f // the phone's frame and margin around its message text
+                val column = messages.maxOf { (it.first.w * sw * 1.45f).coerceIn(sw * 0.19f, sw * 0.3f) } * style.fontScale.coerceIn(0.8f, 1.4f)
+                val colLeft = if (onLeft) left - frame - column else right + frame
+                // Sent by the player: a bubble in a different colour from most (the game's blue against white), or,
+                // when all share one colour, one pushed to the right of the phone's column.
+                fun far(a: Int, b: Int) = kotlin.math.abs(Color.red(a) - Color.red(b)) + kotlin.math.abs(Color.green(a) - Color.green(b)) + kotlin.math.abs(Color.blue(a) - Color.blue(b)) > 36
+                val bgs = messages.mapNotNull { it.first.bg }
+                val usual = bgs.groupBy { b -> bgs.count { !far(it, b) } }.maxByOrNull { it.key }?.value?.first()
+                val twoColours = usual != null && bgs.any { far(it, usual) }
                 var bottom = 0f
                 for ((i, old) in messages.sortedBy { it.first.y }) {
-                    val (key, v, r0) = gamePiece(i, style, sw, sh, gap)
-                    val x = if (onLeft) left - gap * 3 - r0.width else right + gap * 3
-                    val y = maxOf(i.y * sh, bottom + gap)
+                    val sent = if (twoColours) i.bg != null && far(i.bg, usual!!)
+                        else (i.x * sw - left) > (right - left) * 0.25f && (right - (i.x + i.w) * sw) < (right - left) * 0.08f
+                    val (key, v, r0) = gamePiece(i.copy(solid = sent), style, sw, sh, gap, column.toInt())
+                    val x = if (sent) colLeft + column - r0.width else colLeft
+                    val y = maxOf(i.y * sh, bottom + gap * 0.8f)
                     val r = Rect(x.toInt().coerceIn(0, (sw - r0.width).coerceAtLeast(0)), y.toInt().coerceIn(0, (sh - r0.height).coerceAtLeast(0)), r0.width, r0.height)
-                    bottom = (r.bottom).toFloat()
+                    bottom = r.bottom.toFloat()
                     fixedOwn += Piece(key, v, r, if (old) 0.6f else 1f)
                 }
             }
@@ -281,7 +293,7 @@ class OverlayRenderer(private val context: Context, private val layer: FrameLayo
      * a frame; a copy of a hint or card box (its colours) right under the game's box; a label just left of a button
      * prompt; anything else above its English.
      */
-    private fun gamePiece(i: SubItem, style: OverlayStyle, sw: Int, sh: Int, gap: Int): Triple<String, View, Rect> {
+    private fun gamePiece(i: SubItem, style: OverlayStyle, sw: Int, sh: Int, gap: Int, columnW: Int = 0): Triple<String, View, Rect> {
         val kind = i.kind ?: if (i.speaker != null) "subtitle" else "plain"
         val key = "g:$kind:${i.text}"
         val lineH = i.h * sh / i.lines.coerceAtLeast(1)
@@ -337,19 +349,20 @@ class OverlayRenderer(private val context: Context, private val layer: FrameLayo
                 v.setPadding((px * 0.55f).toInt(), (px * 0.35f).toInt(), (px * 0.55f).toInt(), (px * 0.35f).toInt())
             }
             "message" -> {
-                // A phone message or post: an Arabic bubble in its colours, placed beside the phone by the caller.
+                // A phone message or post: a chat bubble in the game bubble's colours (slightly see-through, like the
+                // phone's), placed by the caller; [SubItem.solid] here = sent by the player (tail on the right).
                 // Bigger than the phone's own text, which is small on a TV.
                 val bg = i.bg ?: Color.rgb(44, 44, 46)
-                px = (sh * 0.026f * style.fontScale).coerceIn(12f, sh * 0.045f)
-                maxW = (sw * 0.26f * style.fontScale).coerceIn(sw * 0.15f, sw * 0.42f).toInt()
+                px = (sh * 0.024f * style.fontScale).coerceIn(12f, sh * 0.042f)
+                maxW = if (columnW > 0) columnW else (sw * 0.24f).toInt()
+                val tail = px * 0.45f
                 v.text = KeywordColours.spans(i.text, i.marked)
                 v.setTextColor(readable(i.fg, bg))
                 v.gravity = Gravity.START or Gravity.CENTER_VERTICAL
-                v.background = GradientDrawable().apply {
-                    setColor(Color.argb(250, Color.red(bg), Color.green(bg), Color.blue(bg)))
-                    cornerRadius = px * 0.9f
-                }
-                v.setPadding((px * 0.7f).toInt(), (px * 0.35f).toInt(), (px * 0.7f).toInt(), (px * 0.35f).toInt())
+                v.setLineSpacing(0f, 1.15f)
+                v.background = ChatBubble(Color.argb(235, Color.red(bg), Color.green(bg), Color.blue(bg)), px * 0.75f, tail, sent = i.solid)
+                val padX = (px * 0.65f).toInt(); val padY = (px * 0.4f).toInt()
+                if (i.solid) v.setPadding(padX, padY, padX + tail.toInt(), padY) else v.setPadding(padX + tail.toInt(), padY, padX, padY)
             }
             else -> { // prompt
                 px = (lineH * 0.95f * style.fontScale).coerceIn(14f, sh * 0.035f)

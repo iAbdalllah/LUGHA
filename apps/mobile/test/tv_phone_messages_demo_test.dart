@@ -21,14 +21,24 @@ void main() {
     final pad = double.tryParse(const String.fromEnvironment('PAD')) ?? 0, scale = double.tryParse(const String.fromEnvironment('SCALE')) ?? 1;
     Map<String, Object?> msg(String t, double x, double y, double w, double h, int lines, List<int> tone) =>
         {'text': t, 'x': pad + x * scale, 'y': y, 'w': w * scale, 'h': h, 'lines': lines, ...gameFields('message', tone)};
+    // SET=right: the phone on the right (bubbles go left); SET=left: the phone on the left (bubbles go right).
+    final items = const String.fromEnvironment('SET') == 'left'
+        ? [
+            msg('شغل نظيف مع برايان قبل شوي. كنا فيها سوا، لا تنسى! خليت لك نصيبك من الأرباح في صندوق بريدك. وطز في الـ Kingfishers، بنكون تمام.', 0.403, 0.30, 0.17, 0.145, 5, received),
+            msg('يعني، ذاك الشي كان جنون صح؟؟؟؟ 🤘', 0.403, 0.45, 0.12, 0.075, 2, received),
+            msg('جد، طز في الـ Kingfishers!', 0.403, 0.535, 0.113, 0.075, 2, received),
+            msg('المهم كله تمام. برايان أكيد نسى الموضوع. ثق فيني. احنا تماااام.', 0.383, 0.615, 0.19, 0.115, 3, received),
+            msg('اللي تقوله يا دوني.', 0.403, 0.71, 0.14, 0.072, 1, sent),
+          ]
+        : [
+            msg('طيب. فيه شوية فلوس ورا، خذها على تعبك. وروح لمحل وغيّر لبسك عشان ما تلاحقك الشرطة 🚓', 0.595, 0.26, 0.163, 0.15, 5, received),
+            msg('قابلني هنا. جيب معك سلاح.', 0.595, 0.44, 0.13, 0.03, 1, received),
+            msg('صراحة الوقت متأخر. نام شوي. سوّ اللي عليك، بس لازم أشوفك في Crastenburg الصبح، فاهم؟', 0.595, 0.565, 0.163, 0.125, 4, received),
+            msg('تمام', 0.73, 0.735, 0.04, 0.03, 1, sent),
+            msg('أوكي.', 0.597, 0.79, 0.025, 0.03, 1, received),
+          ];
     for (var i = 0; i < 10; i++) {
-      tv.showItems('demo', [
-        msg('طيب. فيه شوية فلوس ورا، خذها على تعبك. وروح لمحل وغيّر لبسك عشان ما تلاحقك الشرطة 🚓', 0.595, 0.26, 0.16, 0.13, 5, received),
-        msg('قابلني هنا. جيب معك سلاح.', 0.595, 0.435, 0.12, 0.025, 1, received),
-        msg('صراحة الوقت متأخر. نام شوي. سوّ اللي عليك، بس لازم أشوفك في Crastenburg الصبح، فاهم؟', 0.595, 0.57, 0.16, 0.115, 4, received),
-        msg('تمام', 0.725, 0.735, 0.045, 0.025, 1, sent),
-        msg('أوكي.', 0.595, 0.79, 0.03, 0.025, 1, received),
-      ]);
+      tv.showItems('demo', items);
       await Future<void>.delayed(const Duration(milliseconds: 700));
     }
     await Future<void>.delayed(const Duration(seconds: 6));
