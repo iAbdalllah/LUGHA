@@ -9,6 +9,8 @@ void main() {
     expect(elementKind(english: 'TAKE AMMO PACK (0/3)', box: [0.66, 0.91, 0.12, 0.02], dialogueArea: false), 'prompt');
     expect(elementKind(english: 'You can manage your loadout in your trunk', box: [0.02, 0.27, 0.22, 0.06], tone: [0x101418, 0xFFFFFF, 1, -1], dialogueArea: false), 'box');
     expect(elementKind(english: "Get in Brian's truck", box: [0.43, 0.94, 0.14, 0.025], tone: [0x556677, 0xFFFFFF, 0, -1], dialogueArea: false), 'objective');
+    // A phone message or post (the package says it is on the social feed), even on a solid bubble.
+    expect(elementKind(english: "Bro's got one outfit", box: [0.7, 0.4, 0.15, 0.03], tone: [0x2B6BE0, 0xFFFFFF, 1, -1], dialogueArea: false, scene: 'social'), 'message');
     expect(elementKind(english: 'A sign on a wall', box: [0.4, 0.3, 0.1, 0.02], tone: [0x556677, 0xFFFFFF, 0, -1], dialogueArea: false), 'plain');
   });
 

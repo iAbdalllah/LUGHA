@@ -58,4 +58,16 @@ class GameMarkupTest extends TestCase
         $this->assertNull(GameMarkup::marked('~sl:0~مرحبا'));
         $this->assertSame([['Get in the plane', 'اركب الطيارة', 'اركب ~o~الطيارة~s~']], GameMarkup::segments('Get in the ~o~plane~s~', 'اركب ~o~الطيارة~s~'));
     }
+
+    public function test_game_emoji_become_real_emoji_and_social_lines_are_labelled(): void
+    {
+        $this->assertSame('الدهن قوي 🔥 🔥', GameMarkup::target('الدهن قوي ~BLIP_EMOJI_FIRE~ ~BLIP_EMOJI_FIRE~'));
+        $this->assertSame('عنده لبس واحد 😭', GameMarkup::target('عنده لبس واحد ~BLIP_EMOJI_CRY~'));
+        // Game-only icons have no emoji: dropped as before. The English never shows them as text.
+        $this->assertSame('علاقة', GameMarkup::target('علاقة ~BLIP_EMOJI_RELATIONSHIP_04~'));
+        $this->assertSame("Bro's got one outfit", GameMarkup::source("Bro's got one outfit ~BLIP_EMOJI_CRY~"));
+        $this->assertSame('social', GameMarkup::screen('Pack=Core; Table=C1092; Group=Mạng xã hội | Core C1092; Hash'));
+        $this->assertNull(GameMarkup::screen('Pack=Core; Table=S0849; Group=Thoại | Core S0849'));
+        $this->assertNull(GameMarkup::screen(null));
+    }
 }

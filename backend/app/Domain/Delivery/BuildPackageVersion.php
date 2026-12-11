@@ -135,7 +135,7 @@ final class BuildPackageVersion
         $out = fopen($entriesPath, 'wb');
         $count = 0;
         $rows = $base()->toBase()->where('status', TranslationStatus::Published->value)
-            ->select(['id', 'source_text', 'target_text', 'category_id', 'speaker', 'scene_ref', 'sequence_no'])->lazyById(2000);
+            ->select(['id', 'source_text', 'target_text', 'category_id', 'speaker', 'scene_ref', 'sequence_no', 'context'])->lazyById(2000);
         $seen = [];
         foreach ($rows as $t) {
             // As seen on screen: control codes out of the English, drawable Arabic, and a line the game shows as several
@@ -152,7 +152,8 @@ final class BuildPackageVersion
                 $seen[$key] = true;
                 fwrite($out, ($count++ ? "\n" : '').json_encode(array_filter([
                     'id' => GameMarkup::segmentId((int) $t->id, $n), 'source' => $source, 'target' => $target, 'category' => $slugs[$t->category_id],
-                    'speaker' => $t->speaker, 'scene' => $t->scene_ref, 'seq' => $t->sequence_no === null ? null : (int) $t->sequence_no,
+                    // Where the line appears: its scene, or a screen like the phone's social feed ("social").
+                    'speaker' => $t->speaker, 'scene' => $t->scene_ref ?? GameMarkup::screen($t->context), 'seq' => $t->sequence_no === null ? null : (int) $t->sequence_no,
                     // The Arabic with the game's keyword colours kept (~o~…~s~); new apps colour those words.
                     'marks' => $marks,
                 ], fn ($v) => $v !== null), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));

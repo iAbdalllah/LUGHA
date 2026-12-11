@@ -25,7 +25,7 @@ data class SubItem(
     val toneFg: Int? = null, val toneShade: Float? = null,
     /** The player's design for the reading area this line came from (null: the general style). */
     val area: AreaStyle? = null,
-    /** Game style: what the English is — "subtitle", "objective", "box", "prompt" or "plain" (null: not sent). */
+    /** Game style: what the English is — "subtitle", "objective", "box", "prompt", "message" (a phone message or post) or "plain" (null: not sent). */
     val kind: String? = null,
     /** The game drew a solid plate behind the English (a hint box, card or menu). */
     val solid: Boolean = false,

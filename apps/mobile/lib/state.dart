@@ -612,15 +612,28 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
         if (history.length > 50) history.removeLast();
       } else if (display.display == 'game') {
         // Game style: each line its own piece, beside its own English (a button prompt's label next to that prompt).
+        // A phone message read as several lines is one bubble: lines in a row that found the same entry join up.
+        final pieces = <({List<Found<Hit>> found, List<double> box, int first, int lines})>[];
         for (final n in idx.take(12)) {
           final parts = glyphParts(ev.lines[n]).length > 1 ? glyphParts(ev.lines[n]) : [ev.lines[n].trim()];
           final found = _distinct(parts.map((p) => findLine(p, look)).whereType<Found<Hit>>());
           if (found.isEmpty) continue;
-          final t = found.map(_shown).join('  ');
-          final m = _markedOrNull(found, '  ');
-          final b = ev.boxes[n], tone = n < ev.tones.length ? ev.tones[n] : null;
-          final kind = elementKind(english: ev.lines[n], box: b, tone: tone, dialogueArea: _dialogueArea(area));
-          items.add({'text': t, 'marked': ?m, 'x': b[0], 'y': b[1], 'w': b[2], 'h': b[3], 'lines': 1, 'area': area.tvStyle(), ...gameFields(kind, tone)});
+          final b = ev.boxes[n];
+          final last = pieces.isEmpty ? null : pieces.last;
+          if (last != null && found.length == 1 && last.found.length == 1 && last.found.first.hit.entryId == found.first.hit.entryId) {
+            final x = math.min(last.box[0], b[0]), y = math.min(last.box[1], b[1]);
+            final r = math.max(last.box[0] + last.box[2], b[0] + b[2]), btm = math.max(last.box[1] + last.box[3], b[1] + b[3]);
+            pieces[pieces.length - 1] = (found: last.found, box: [x, y, r - x, btm - y], first: last.first, lines: last.lines + 1);
+          } else {
+            pieces.add((found: found, box: b, first: n, lines: 1));
+          }
+        }
+        for (final p in pieces) {
+          final t = p.found.map(_shown).join('  ');
+          final m = _markedOrNull(p.found, '  ');
+          final b = p.box, tone = p.first < ev.tones.length ? ev.tones[p.first] : null;
+          final kind = elementKind(english: ev.lines[p.first], box: b, tone: tone, dialogueArea: _dialogueArea(area), scene: p.found.first.hit.scene);
+          items.add({'text': t, 'marked': ?m, 'x': b[0], 'y': b[1], 'w': b[2], 'h': b[3], 'lines': p.lines, 'area': area.tvStyle(), ...gameFields(kind, tone)});
           shown.add(t);
         }
         continue;
@@ -639,7 +652,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       final r = bs.map((b) => b[0] + b[2]).reduce(math.max), b = bs.map((b) => b[1] + b[3]).reduce(math.max);
       final tone = idx.first < ev.tones.length ? ev.tones[idx.first] : null;
       final game = display.display == 'game'
-          ? gameFields(elementKind(english: text, box: [x, y, r - x, b - y], tone: tone, dialogueArea: _dialogueArea(area), speaker: speaker), tone)
+          ? gameFields(elementKind(english: text, box: [x, y, r - x, b - y], tone: tone, dialogueArea: _dialogueArea(area), speaker: speaker, scene: f?.hit.scene), tone)
           : const <String, Object>{};
       items.add({'text': target, 'marked': ?marked, 'speaker': ?speaker, 'x': x, 'y': y, 'w': r - x, 'h': b - y, 'lines': idx.length, 'area': area.tvStyle(), ...game});
       shown.add(target);

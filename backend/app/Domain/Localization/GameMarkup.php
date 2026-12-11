@@ -33,11 +33,47 @@ final class GameMarkup
         $text = preg_replace('/~n~/i', "\n", $text);
         $text = self::inline($text);
         $text = preg_replace('/~INPUT_[^~\s]{0,80}~/', self::BUTTON, $text);
+        $text = self::emoji($text);
         $text = preg_replace('/~[^~\s]{0,80}~/', ' ', $text);
         $text = preg_replace('/<\/?[A-Za-z][^<>]{0,40}>/', '', $text);
         $text = preg_replace('/ +([.,!?;:،؟])/u', '$1', preg_replace('/[ \t]{2,}/', ' ', $text));
 
         return trim(preg_replace('/ *\n */', "\n", $text));
+    }
+
+    /**
+     * The game's emoji (~BLIP_EMOJI_FIRE~ in phone messages and posts) as real emoji, so the Arabic shows the same
+     * picture; game-only icons (relationship and temperament meters) have no emoji and are dropped as before.
+     */
+    private const EMOJI = [
+        'FIRE' => '🔥', 'JOY' => '😂', 'HEART' => '❤️', 'FACE_HEARTS' => '😍', 'FLEX' => '💪', 'CRY' => '😭', 'EYES' => '👀',
+        '100' => '💯', 'PRAYING' => '🙏', 'DEVIL_RED' => '😈', 'WINK' => '😉', 'DROOL' => '🤤', 'SKULL' => '💀',
+        'THUMBS_UP' => '👍', 'EGGPLANT' => '🍆', 'SWEAT' => '😅', 'MONEY' => '💵', 'CASH_STASH' => '💰', 'TONGUE' => '👅',
+        'FACE_KISS' => '😘', 'STAR' => '⭐', 'KISS' => '💋', 'CASH_BAG' => '💰', 'CLOWN' => '🤡', 'RAISE_HANDS' => '🙌',
+        'THUMBS_DOWN' => '👎', 'GRINNING' => '😁', 'SAD' => '😢', 'MIDDLE_FINGER' => '🖕', 'FACE_TONGUE' => '😜',
+        'PEACH' => '🍑', 'EXCITED' => '🤩', 'SWEARING' => '🤬', 'POOP' => '💩', 'FIST' => '👊', 'SUNGLASSES' => '😎',
+        'OCEAN' => '🌊', 'ANNOYED_MED' => '😒', 'SHOCKED' => '😱', 'DIAMOND' => '💎', 'GRIMACING' => '😬', 'ROCK_HAND' => '🤘',
+        'ROSE' => '🌹', 'GUN' => '🔫', 'MISCHIEVOUS' => '😏', 'HEART_PLUS' => '💖', 'NAILS' => '💅', 'HEART_BROKEN_STATIC' => '💔',
+        'HEART_BROKEN' => '💔', 'HAPPY' => '😊', 'EXPRESSIONLESS' => '😑', 'MIND_BLOWN' => '🤯', 'SILLY' => '🤪', 'SHUSH' => '🤫',
+        'SNOWFLAKE' => '❄️', 'OK_HAND' => '👌', 'SMILE_WIDE' => '😃', 'HEART_DESTROYED' => '💔', 'BLACK_HEART' => '🖤',
+        'BLACK_HEART_BROKEN' => '💔', 'PARTY' => '🥳', 'HALO_HIGH' => '😇', 'HALO_ANGEL' => '😇', 'HALO_STATIC' => '😇',
+        'POPPING_CHAMPAGNE' => '🍾', 'WORRY' => '😟', 'BLUSHING' => '😊', 'SMILE' => '🙂', 'BEER' => '🍺', 'BOMB' => '💣',
+        'ANNOYED_LOW' => '🙄', 'SLEEP' => '😴', 'LIPS' => '👄', 'HOT_DOG' => '🌭', 'WAVE' => '👋', 'WATER_PISTOL' => '🔫',
+        'CAMERA' => '📷', 'POLICE_OFFICER' => '👮', 'POINT_UP' => '☝️', 'GREEN_HEART' => '💚', 'CHEERS' => '🥂', 'KNIFE' => '🔪',
+        'HIGH_FIVE' => '🙏', 'POINT_LEFT' => '👈', 'POINT_RIGHT' => '👉', 'POINT_DOWN' => '👇', 'BURGER' => '🍔',
+        'PAW_PRINTS' => '🐾', 'VEHICLE' => '🚗', 'SILVER_MOON' => '🌙', 'SMILING_MOON' => '🌝', 'CAP' => '🧢', 'PIE' => '🥧',
+        'ALIEN' => '👽',
+    ];
+
+    private static function emoji(string $text): string
+    {
+        return preg_replace_callback('/~BLIP_EMOJI_([A-Z0-9_]+)~/', fn ($m) => isset(self::EMOJI[$m[1]]) ? ' '.self::EMOJI[$m[1]].' ' : ' ', $text);
+    }
+
+    /** The line's screen from the extraction tool's group label ("Group=Mạng xã hội" = the phone's social feed). */
+    public static function screen(?string $context): ?string
+    {
+        return $context !== null && str_contains($context, 'Group=Mạng xã hội') ? 'social' : null;
     }
 
     /** "~tone~ [laughs] ~tone~": a sound cue the game does not show with the subtitle. */

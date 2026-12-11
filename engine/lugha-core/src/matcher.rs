@@ -47,6 +47,9 @@ pub struct Hit {
     /// [target] with the game's keyword colours as ~x~…~s~, when the line has any (packages from 1.6 on).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub marked: Option<String>,
+    /// Where the line appears: its scene, or a screen such as "social" (the phone's messages and posts).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scene: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -330,6 +333,7 @@ impl Matcher {
         };
         Hit {
             marked,
+            scene: c.scene.clone(),
             entry_id: c.id,
             package_id: self.packages[pi].manifest.package_id.clone(),
             target: c.target,

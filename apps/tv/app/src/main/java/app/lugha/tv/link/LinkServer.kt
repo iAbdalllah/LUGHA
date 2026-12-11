@@ -177,7 +177,7 @@ class LinkServer(private val scope: CoroutineScope, private val hub: LinkHub = L
                             f("x") ?: return@mapNotNull null, f("y") ?: return@mapNotNull null, f("w") ?: 0f, f("h") ?: 0f,
                             o["lines"]?.jsonPrimitive?.content?.toIntOrNull() ?: 1, color("bg"), color("fg"),
                             color("tone_fg"), f("tone_shade")?.coerceIn(0f, 0.8f), area,
-                            o["kind"]?.jsonPrimitive?.content?.takeIf { it in setOf("subtitle", "objective", "box", "prompt", "plain") },
+                            o["kind"]?.jsonPrimitive?.content?.takeIf { it in setOf("subtitle", "objective", "box", "prompt", "message", "plain") },
                             o["solid"]?.jsonPrimitive?.content == "true", color("name_color"),
                             o["marked"]?.jsonPrimitive?.content?.takeIf { it != "null" })
                     }.filter { it.w > 0f && it.h > 0f }

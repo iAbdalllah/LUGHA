@@ -108,6 +108,9 @@ class Hit {
 
   /// [target] with the game's keyword colours kept as ~x~…~s~ ("اركب ~o~الطيارة~s~"); null when it has none.
   String? get marked => json['marked'] as String?;
+
+  /// Where the line appears: its scene, or a screen such as 'social' (the phone's messages and posts).
+  String? get scene => json['scene'] as String?;
   /// The line's id in its package (= the server's translation id).
   int get entryId => (json['entry_id'] as num).toInt();
   String? get speaker => json['speaker'] as String?;

@@ -216,9 +216,28 @@ class OverlayRenderer(private val context: Context, private val layer: FrameLayo
         // A card whose area has nothing now: forget its slot after a while so the next line can settle afresh.
         slots.keys.retainAll(own.map { "area:" + it.first.area!!.name.ifEmpty { it.first.text } }.toSet() + slots.filter { now - it.value.at < 4000 }.keys)
         // Game style: every piece in the look of the game text it translates, beside its English (which stays).
-        if (game) for ((i, old) in shownAll) {
-            val (key, v, r) = gamePiece(i, style, sw, sh, gap)
-            fixedOwn += Piece(key, v, r, if (old) 0.6f else 1f)
+        if (game) {
+            val (messages, rest) = shownAll.partition { it.first.kind == "message" }
+            for ((i, old) in rest) {
+                val (key, v, r) = gamePiece(i, style, sw, sh, gap)
+                fixedOwn += Piece(key, v, r, if (old) 0.6f else 1f)
+            }
+            // Phone messages: Arabic bubbles beside the phone, each level with its English bubble, top to bottom
+            // without overlapping (the phone stays readable). The side with more room is used.
+            if (messages.isNotEmpty()) {
+                val left = messages.minOf { it.first.x } * sw
+                val right = messages.maxOf { it.first.x + it.first.w } * sw
+                val onLeft = left >= sw - right
+                var bottom = 0f
+                for ((i, old) in messages.sortedBy { it.first.y }) {
+                    val (key, v, r0) = gamePiece(i, style, sw, sh, gap)
+                    val x = if (onLeft) left - gap * 3 - r0.width else right + gap * 3
+                    val y = maxOf(i.y * sh, bottom + gap)
+                    val r = Rect(x.toInt().coerceIn(0, (sw - r0.width).coerceAtLeast(0)), y.toInt().coerceIn(0, (sh - r0.height).coerceAtLeast(0)), r0.width, r0.height)
+                    bottom = (r.bottom).toFloat()
+                    fixedOwn += Piece(key, v, r, if (old) 0.6f else 1f)
+                }
+            }
         }
         // The subtitle block and hand-placed areas stay put; everything else makes way for them.
         val blockPieces = pieces.take(if (sc.block != null) 1 else 0)
@@ -317,6 +336,21 @@ class OverlayRenderer(private val context: Context, private val layer: FrameLayo
                 }
                 v.setPadding((px * 0.55f).toInt(), (px * 0.35f).toInt(), (px * 0.55f).toInt(), (px * 0.35f).toInt())
             }
+            "message" -> {
+                // A phone message or post: an Arabic bubble in its colours, placed beside the phone by the caller.
+                // Bigger than the phone's own text, which is small on a TV.
+                val bg = i.bg ?: Color.rgb(44, 44, 46)
+                px = (sh * 0.026f * style.fontScale).coerceIn(12f, sh * 0.045f)
+                maxW = (sw * 0.26f * style.fontScale).coerceIn(sw * 0.15f, sw * 0.42f).toInt()
+                v.text = KeywordColours.spans(i.text, i.marked)
+                v.setTextColor(readable(i.fg, bg))
+                v.gravity = Gravity.START or Gravity.CENTER_VERTICAL
+                v.background = GradientDrawable().apply {
+                    setColor(Color.argb(250, Color.red(bg), Color.green(bg), Color.blue(bg)))
+                    cornerRadius = px * 0.9f
+                }
+                v.setPadding((px * 0.7f).toInt(), (px * 0.35f).toInt(), (px * 0.7f).toInt(), (px * 0.35f).toInt())
+            }
             else -> { // prompt
                 px = (lineH * 0.95f * style.fontScale).coerceIn(14f, sh * 0.035f)
                 maxW = (sw * 0.3f).toInt()
@@ -328,7 +362,7 @@ class OverlayRenderer(private val context: Context, private val layer: FrameLayo
             }
         }
         v.setTextSize(TypedValue.COMPLEX_UNIT_PX, px)
-        if (kind == "box") v.minWidth = (i.w * sw + px * 1.1f).toInt().coerceAtMost(maxW) else v.minWidth = 0
+        v.minWidth = if (kind == "box") (i.w * sw + px * 1.1f).toInt().coerceAtMost(maxW) else 0
         v.maxWidth = maxW
         v.measure(View.MeasureSpec.makeMeasureSpec(maxW, View.MeasureSpec.AT_MOST), View.MeasureSpec.UNSPECIFIED)
         val w = v.measuredWidth
@@ -346,6 +380,10 @@ class OverlayRenderer(private val context: Context, private val layer: FrameLayo
             "prompt" -> {
                 left = ex - gap * 2 - w
                 top = ey + eh / 2f - h / 2f
+            }
+            "message" -> { // the caller places message bubbles beside the phone
+                left = ex
+                top = ey
             }
             else -> {
                 left = ex + ew / 2f - w / 2f

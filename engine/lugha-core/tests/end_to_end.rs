@@ -272,6 +272,8 @@ fn keyword_colours_come_with_the_hit_and_reach_old_packages_by_delta() {
     assert_eq!(hit.target, "الحق بالقافلة قبل الغروب", "the plain Arabic is unchanged for older apps");
     assert_eq!(hit.marked.as_deref(), Some("الحق ~o~بالقافلة~s~ قبل الغروب"));
     assert_eq!(m.lookup(&Query::new("Continue")).unwrap().marked, None);
+    assert_eq!(hit.scene, None);
+    assert_eq!(m.lookup(&Query::new("Water costs more than gold out here.")).unwrap().scene.as_deref(), Some("bazaar"), "the hit says where the line appears");
 
     // A package from before keyword colours (no marks table): the diff sees the new colours, the delta adds them.
     let old = lugha_core::builder::build_db(&meta("1.0.0"), &entries()).unwrap();

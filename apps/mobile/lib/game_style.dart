@@ -3,12 +3,15 @@
 /// button prompt), and the game's colours as the TV wants them.
 library;
 
-/// The kinds the TV knows: 'subtitle', 'objective', 'box', 'prompt', 'plain'.
+/// The kinds the TV knows: 'subtitle', 'objective', 'box', 'prompt', 'message', 'plain'.
 ///
 /// [box]: the English as [x, y, w, h] (fractions of the screen, origin top-left). [tone]: the colours the reader
 /// sampled, [background, text, solid plate 1/0, speaker name] (0xRRGGBB, -1 unknown). [dialogueArea]: the line came
 /// from the subtitle reading area.
-String elementKind({required String english, required List<double> box, List<int>? tone, required bool dialogueArea, String? speaker}) {
+///
+/// [scene]: where the package says the line appears; 'social' lines are the phone's messages and posts ('message').
+String elementKind({required String english, required List<double> box, List<int>? tone, required bool dialogueArea, String? speaker, String? scene}) {
+  if (scene == 'social') return 'message';
   final words = english.trim().split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
   final letters = english.replaceAll(RegExp('[^A-Za-z]'), '');
   final upper = letters.replaceAll(RegExp('[^A-Z]'), '').length;
