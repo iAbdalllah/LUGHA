@@ -1,7 +1,7 @@
 <resources>
     <string name="app_name">لغة TV</string>
     <string name="pair_title">اربط جهازك لعرض الترجمة هنا</string>
-    <string name="pair_body">افتح لغة على جهاز Mac، اختر «إرسال إلى التلفاز»، ثم أدخل الرمز أو امسح الرمز المربّع.</string>
+    <string name="pair_body">افتح لغة على جوالك أو جهاز Mac أو Windows، ثم اذهب إلى قسم التلفاز وأدخل هذا الرمز أو امسح الرمز المربّع.</string>
     <string name="tv_address">عنوان التلفاز: %1$s · الشبكة المحلية فقط</string>
     <string name="connected">متصل · %1$s</string>
     <string name="waiting">بانتظار جهاز…</string>

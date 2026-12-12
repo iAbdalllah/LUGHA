@@ -1,7 +1,7 @@
 <resources>
     <string name="app_name">LUGHA TV</string>
     <string name="pair_title">Pair a device to show subtitles here</string>
-    <string name="pair_body">Open LUGHA on your Mac, choose “Send to TV”, then enter this code or scan the QR code.</string>
+    <string name="pair_body">Open LUGHA on your phone, Mac or Windows PC, go to the TV section, then enter this code or scan the QR code.</string>
     <string name="tv_address">TV address: %1$s · local network only</string>
     <string name="connected">Connected · %1$s</string>
     <string name="waiting">Waiting for a device…</string>
