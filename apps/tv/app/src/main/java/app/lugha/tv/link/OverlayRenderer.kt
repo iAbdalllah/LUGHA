@@ -460,7 +460,7 @@ class OverlayRenderer(private val context: Context, private val layer: FrameLayo
         val v = (views[key] as? TextView) ?: TextView(context)
         val title = i.role == "title"
         val eh = i.h * sh; val ew = i.w * sw; val ex = i.x * sw; val ey = i.y * sh
-        val px = (eh * (if (title) 0.6f else 0.92f) * style.fontScale).coerceIn(12f, sh * 0.16f)
+        val px = (eh * (if (title) 0.85f else 0.92f) * style.fontScale).coerceIn(12f, sh * 0.16f)
         val bg = i.bg ?: Color.rgb(24, 24, 32)
         v.apply {
             typeface = typeface(i.font ?: style.font)
@@ -507,7 +507,7 @@ class OverlayRenderer(private val context: Context, private val layer: FrameLayo
             cx >= sw * 0.6f -> ex + ew + px * 0.3f - w // right side: keep the right edge
             else -> ex - px * 0.3f
         }
-        val top = if (title) ey + eh + sh * 0.005f else ey + eh / 2f - h / 2f
+        val top = if (title) (i.below?.let { it * sh } ?: (ey + eh)) + sh * 0.005f else ey + eh / 2f - h / 2f
         return Triple(key, v, Rect(left.toInt().coerceIn(0, (sw - w).coerceAtLeast(0)), top.toInt().coerceIn(0, (sh - h).coerceAtLeast(0)), w, h))
     }
 
@@ -547,6 +547,7 @@ class OverlayRenderer(private val context: Context, private val layer: FrameLayo
             "kufi" -> R.font.noto_kufi_arabic
             "cairo" -> R.font.cairo
             "tajawal" -> R.font.tajawal_bold
+            "ruqaa" -> R.font.aref_ruqaa
             "amiri" -> R.font.amiri_bold
             else -> 0
         }

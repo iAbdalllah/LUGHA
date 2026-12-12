@@ -190,7 +190,7 @@ class ReadingArea {
         boxW: g('box_w', 1, 0.3, 2.5),
         boxH: g('box_h', 1, 0, 3),
         accent: hex(j['accent']),
-        typeface: o('typeface', {'', 'naskh', 'kufi', 'cairo', 'tajawal', 'amiri'}, ''),
+        typeface: o('typeface', {'', 'naskh', 'kufi', 'cairo', 'tajawal', 'amiri', 'ruqaa'}, ''),
         fg: hex(j['fg']),
         keys: j['keys'] as bool? ?? true,
         bg: hex(j['bg']),
@@ -232,7 +232,7 @@ class ReadingArea {
 
 class DisplayPrefs {
   const DisplayPrefs({this.display = 'over', this.plateColor = '#000000', this.history = 'off', this.readHold = true, this.fadeMs = 150, this.stableMs = 0, this.goneAfterMs = 1200, this.areas = const [],
-      this.pagesOff = const {}, this.streamHeight = 720, this.screenOff = true, this.screensOff = const {}, this.titleFont = 'kufi', this.bodyFont = 'tajawal'});
+      this.pagesOff = const {}, this.streamHeight = 720, this.screenOff = true, this.screensOff = const {}, this.titleFont = 'ruqaa', this.bodyFont = 'tajawal'});
 
   /// Game screens left alone (ids from game_pages.dart: 'map', 'brief', 'wasted', … and the parts 'tabs', 'buttons').
   /// The rest are translated in place while open.
@@ -249,7 +249,7 @@ class DisplayPrefs {
   static const pages = ['social', 'ui', 'items', 'help'];
 
   /// The TV's Arabic fonts.
-  static const fonts = ['naskh', 'kufi', 'cairo', 'tajawal', 'amiri'];
+  static const fonts = ['naskh', 'kufi', 'cairo', 'tajawal', 'amiri', 'ruqaa'];
 
   /// The PS5 picture's height: 720 (lighter on Wi‑Fi) or 1080 (reads small text better).
   final int streamHeight;
@@ -321,7 +321,7 @@ class DisplayPrefs {
       streamHeight: j['stream_height'] == 1080 ? 1080 : 720,
       screenOff: j['screen_off'] as bool? ?? true,
       screensOff: {for (final p in (j['screens_off'] as List? ?? const [])) if (p is String) p},
-      titleFont: fonts.contains(j['title_font']) ? j['title_font'] as String : 'kufi',
+      titleFont: fonts.contains(j['title_font']) ? j['title_font'] as String : 'ruqaa',
       bodyFont: fonts.contains(j['body_font']) ? j['body_font'] as String : 'tajawal',
     );
   }

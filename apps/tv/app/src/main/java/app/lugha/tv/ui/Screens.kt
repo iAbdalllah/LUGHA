@@ -170,6 +170,7 @@ fun arabicFont(id: String): androidx.compose.ui.text.font.FontFamily? = when (id
     "kufi" -> androidx.compose.ui.text.font.FontFamily(androidx.compose.ui.text.font.Font(R.font.noto_kufi_arabic))
     "cairo" -> androidx.compose.ui.text.font.FontFamily(androidx.compose.ui.text.font.Font(R.font.cairo))
     "tajawal" -> androidx.compose.ui.text.font.FontFamily(androidx.compose.ui.text.font.Font(R.font.tajawal_bold))
+    "ruqaa" -> androidx.compose.ui.text.font.FontFamily(androidx.compose.ui.text.font.Font(R.font.aref_ruqaa))
     "amiri" -> androidx.compose.ui.text.font.FontFamily(androidx.compose.ui.text.font.Font(R.font.amiri_bold))
     else -> null
 }

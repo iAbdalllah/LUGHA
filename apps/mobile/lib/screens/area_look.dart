@@ -122,7 +122,7 @@ class AreaLook extends StatelessWidget {
   final String plate;
   final double plateOpacity;
 
-  static const fonts = [('', 'App font'), ('naskh', 'Noto Naskh'), ('kufi', 'Noto Kufi'), ('cairo', 'Cairo'), ('tajawal', 'Tajawal'), ('amiri', 'Amiri')];
+  static const fonts = [('', 'App font'), ('naskh', 'Noto Naskh'), ('kufi', 'Noto Kufi'), ('cairo', 'Cairo'), ('tajawal', 'Tajawal'), ('amiri', 'Amiri'), ('ruqaa', 'Aref Ruqaa')];
 
   @override
   Widget build(BuildContext context) {

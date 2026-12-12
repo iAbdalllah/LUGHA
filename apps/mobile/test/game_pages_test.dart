@@ -82,6 +82,9 @@ void main() {
     final w = pageItems(const ScreenText(['WASTED', 'You died.'], [[0.35, 0.4, 0.3, 0.1], [0.4, 0.55, 0.2, 0.03]]), 'wasted', tr, titleFont: 'amiri', bodyFont: 'cairo');
     expect([for (final i in w) (i['font'], i['role'])], [('amiri', 'title'), ('cairo', null)]);
     expect(w.first['text'], 'انتهى أمرك');
+    expect(w.first['below'], isNull); // its reason line has Arabic
+    final w2 = pageItems(const ScreenText(['WASTED', 'Shot by police.'], [[0.35, 0.4, 0.3, 0.1], [0.4, 0.53, 0.2, 0.03]]), 'wasted', tr);
+    expect(w2.first['below'], closeTo(0.56, 0.001)); // no Arabic for the reason: under it
   });
 
   test('tab bars and button lists are told from page text', () {

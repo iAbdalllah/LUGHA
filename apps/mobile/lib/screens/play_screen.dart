@@ -136,7 +136,7 @@ class ReadingSettings extends StatelessWidget {
   const ReadingSettings({super.key, required this.app});
   final AppState app;
 
-  static const fontNames = {'naskh': 'Naskh', 'kufi': 'Kufi', 'cairo': 'Cairo', 'tajawal': 'Tajawal', 'amiri': 'Amiri'};
+  static const fontNames = {'naskh': 'Naskh', 'kufi': 'Kufi', 'cairo': 'Cairo', 'tajawal': 'Tajawal', 'amiri': 'Amiri', 'ruqaa': 'Ruqaa'};
 
   static const pageNames = {
     'social': ('Phone chats and posts', 'Messages, new-message pop-ups and the social feed on the in-game phone.'),

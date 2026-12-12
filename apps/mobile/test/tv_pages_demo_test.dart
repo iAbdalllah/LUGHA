@@ -39,7 +39,7 @@ void main() {
       await Future<void>.delayed(const Duration(seconds: 4));
       final s = screen(name);
       final page = detectPage(s);
-      final items = pageItems(s, page!, (e) => ar[norm(e)] == null ? null : (text: ar[norm(e)]!, marked: null), off: off, titleFont: 'kufi', bodyFont: 'tajawal');
+      final items = pageItems(s, page!, (e) => ar[norm(e)] == null ? null : (text: ar[norm(e)]!, marked: null), off: off, titleFont: 'ruqaa', bodyFont: 'tajawal');
       // ignore: avoid_print
       print('$name → $page, ${items.length} lines');
       for (var i = 0; i < 24; i++) {

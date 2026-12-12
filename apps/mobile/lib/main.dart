@@ -1,4 +1,6 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'l10n.dart';
@@ -12,6 +14,10 @@ import 'state.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
+  // The bundled Aref Ruqaa font's licence, in the app's licence list.
+  LicenseRegistry.addLicense(() async* {
+    yield LicenseEntryWithLineBreaks(['Aref Ruqaa'], await rootBundle.loadString('assets/licenses/OFL-ArefRuqaa.txt'));
+  });
   runApp(LughaApp(app: AppState()..init()));
 }
 

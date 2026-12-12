@@ -38,6 +38,8 @@ data class SubItem(
     /** A game page's line (kind "page"): its font ("kufi", "tajawal"…; null: the general one) and role ("title": the big word). */
     val font: String? = null,
     val role: String? = null,
+    /** The big word's Arabic starts here (fraction of the screen) instead of right under its English. */
+    val below: Float? = null,
 )
 
 /**

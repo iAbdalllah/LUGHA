@@ -226,12 +226,26 @@ String? bigWord(String english) => switch (norm(latin(english))) {
       _ => null,
     };
 
+/// Where the big word's Arabic starts when a line right under the English big word has no Arabic of its own (it
+/// would hide that English): under that line. Null: straight under the big word.
+double? _belowTitle(ScreenText s, int title, ({String text, String? marked})? Function(String) translate) {
+  final t = s.boxes[title];
+  double? below;
+  for (var i = 0; i < s.lines.length && i < s.boxes.length; i++) {
+    final b = s.boxes[i];
+    final under = b[1] >= t[1] + t[3] - 0.005 && b[1] < t[1] + t[3] + t[3] * 0.9;
+    final across = b[0] < t[0] + t[2] && b[0] + b[2] > t[0];
+    if (i != title && under && across && translate(latin(s.lines[i].trim())) == null) below = b[1] + b[3];
+  }
+  return below;
+}
+
 /// The TV items for page [page]: each line's Arabic in place of its English (on a plate in the game's colours), the
 /// parts of a row split at button icons spread over the row. [translate] gives a line's Arabic (and its keyword
 /// colours), or null when the package has none. Lines whose role is in [off] ('tabs', 'buttons') are left alone.
 /// On the big screens (Wasted, Mission failed) the tallest line is the title, in [titleFont]; the rest in [bodyFont].
 List<Map<String, Object>> pageItems(ScreenText s, String page, ({String text, String? marked})? Function(String english) translate,
-    {Set<String> off = const {}, String titleFont = 'kufi', String bodyFont = 'tajawal'}) {
+    {Set<String> off = const {}, String titleFont = 'ruqaa', String bodyFont = 'tajawal'}) {
   final n = s.lines.length < s.boxes.length ? s.lines.length : s.boxes.length;
   final big = bigScreens.contains(page);
   var title = -1;
@@ -268,6 +282,7 @@ List<Map<String, Object>> pageItems(ScreenText s, String page, ({String text, St
         if (tone.length > 2) 'solid': tone[2] == 1,
         if (big) 'font': i == title ? titleFont : bodyFont,
         if (i == title) 'role': 'title',
+        if (i == title) 'below': ?_belowTitle(s, title, translate),
       });
     }
   }
