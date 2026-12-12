@@ -81,6 +81,7 @@ void main() {
     expect(some.map((i) => i['text']), ['كي لينتو كاهونا']);
     final w = pageItems(const ScreenText(['WASTED', 'You died.'], [[0.35, 0.4, 0.3, 0.1], [0.4, 0.55, 0.2, 0.03]]), 'wasted', tr, titleFont: 'amiri', bodyFont: 'cairo');
     expect([for (final i in w) (i['font'], i['role'])], [('amiri', 'title'), ('cairo', null)]);
+    expect(w.first['text'], 'انتهى أمرك');
   });
 
   test('tab bars and button lists are told from page text', () {

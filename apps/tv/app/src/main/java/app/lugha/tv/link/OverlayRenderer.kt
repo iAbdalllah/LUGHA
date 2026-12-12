@@ -277,7 +277,11 @@ class OverlayRenderer(private val context: Context, private val layer: FrameLayo
             }
         }
         // A game page: each line's Arabic on a plate in the game's colours, over its English.
-        if (style.display != "history") pageLines.forEachIndexed { n, i -> pagePiece(i, n, style, sw, sh).let { (k, v, r) -> fixedOwn += Piece(k, v, r, 1f, 120) } }
+        // The big word (WASTED) keeps its English; its Arabic goes under it, and the reason and buttons make way.
+        val bigScreen = pageLines.any { it.role == "title" }
+        if (style.display != "history") pageLines.forEachIndexed { n, i ->
+            pagePiece(i, n, style, sw, sh).let { (k, v, r) -> if (bigScreen && i.role != "title") movableOwn += Piece(k, v, r, 1f, 250) else fixedOwn += Piece(k, v, r, 1f, 250) }
+        }
         // Boxes over English with no translation yet (areas set to "box straight away"): just the plate, on the English.
         if (style.display != "history") covers.forEachIndexed { n, i ->
             val a = i.area
@@ -456,7 +460,7 @@ class OverlayRenderer(private val context: Context, private val layer: FrameLayo
         val v = (views[key] as? TextView) ?: TextView(context)
         val title = i.role == "title"
         val eh = i.h * sh; val ew = i.w * sw; val ex = i.x * sw; val ey = i.y * sh
-        val px = (eh * (if (title) 0.95f else 0.92f) * style.fontScale).coerceIn(12f, sh * 0.16f)
+        val px = (eh * (if (title) 0.6f else 0.92f) * style.fontScale).coerceIn(12f, sh * 0.16f)
         val bg = i.bg ?: Color.rgb(24, 24, 32)
         v.apply {
             typeface = typeface(i.font ?: style.font)
@@ -467,24 +471,33 @@ class OverlayRenderer(private val context: Context, private val layer: FrameLayo
             setTextSize(TypedValue.COMPLEX_UNIT_PX, px)
             maxLines = 2
             setTextColor(if (title) (i.fg ?: Color.WHITE) else readable(i.fg, bg))
+            if (title) {
+                // Under the English big word, in its colour, on the picture (no plate), with a soft dark edge.
+                background = null
+                setShadowLayer(px * 0.18f, 0f, px * 0.05f, Color.argb(220, 0, 0, 0))
+                setPadding((px * 0.2f).toInt(), 0, (px * 0.2f).toInt(), (px * 0.15f).toInt())
+                gravity = Gravity.CENTER
+                maxLines = 1
+            }
             // Opaque: the Arabic replaces the English. On a plate the game drew, its colour; on the picture, darker
             // (the big word of Wasted keeps the game's colour for its letters, on a dark band).
-            background = GradientDrawable().apply {
+            if (!title) background = GradientDrawable().apply {
                 setColor(when {
-                    title -> Color.rgb(Color.red(bg) / 3, Color.green(bg) / 3, Color.blue(bg) / 3)
                     i.solid -> Color.rgb(Color.red(bg), Color.green(bg), Color.blue(bg))
                     else -> Color.rgb(Color.red(bg) * 2 / 3, Color.green(bg) * 2 / 3, Color.blue(bg) * 2 / 3)
                 })
                 cornerRadius = px * 0.1f
             }
-            setShadowLayer(0f, 0f, 0f, 0)
-            setPadding((px * 0.3f).toInt(), (px * 0.08f).toInt(), (px * 0.3f).toInt(), (px * 0.08f).toInt())
-            gravity = if (title) Gravity.CENTER else Gravity.START or Gravity.CENTER_VERTICAL
+            if (!title) {
+                setShadowLayer(0f, 0f, 0f, 0)
+                setPadding((px * 0.3f).toInt(), (px * 0.08f).toInt(), (px * 0.3f).toInt(), (px * 0.08f).toInt())
+                gravity = Gravity.START or Gravity.CENTER_VERTICAL
+            }
         }
         val maxW = (ew * 1.8f).coerceAtLeast(px * 9f).coerceAtLeast(sw * 0.12f).coerceAtMost(sw * 0.9f).toInt()
         // At least the English's size, so none of it shows around the Arabic.
-        v.minWidth = (ew + px * 0.6f).toInt().coerceAtMost(maxW)
-        v.minHeight = (eh * 1.15f).toInt()
+        v.minWidth = if (title) 0 else (ew + px * 0.6f).toInt().coerceAtMost(maxW)
+        v.minHeight = if (title) 0 else (eh * 1.15f).toInt()
         v.maxWidth = maxW
         v.measure(View.MeasureSpec.makeMeasureSpec(maxW, View.MeasureSpec.AT_MOST), View.MeasureSpec.UNSPECIFIED)
         val w = v.measuredWidth; val h = v.measuredHeight
@@ -494,7 +507,7 @@ class OverlayRenderer(private val context: Context, private val layer: FrameLayo
             cx >= sw * 0.6f -> ex + ew + px * 0.3f - w // right side: keep the right edge
             else -> ex - px * 0.3f
         }
-        val top = ey + eh / 2f - h / 2f
+        val top = if (title) ey + eh + sh * 0.005f else ey + eh / 2f - h / 2f
         return Triple(key, v, Rect(left.toInt().coerceIn(0, (sw - w).coerceAtLeast(0)), top.toInt().coerceIn(0, (sh - h).coerceAtLeast(0)), w, h))
     }
 

@@ -219,6 +219,13 @@ class PageTracker {
   }
 }
 
+/// The big word's Arabic, as a player would say it: "WASTED" → «انتهى أمرك», "BUSTED" → «قُبض عليك»; null for others.
+String? bigWord(String english) => switch (norm(latin(english))) {
+      'wasted' => 'انتهى أمرك',
+      'busted' => 'قُبض عليك',
+      _ => null,
+    };
+
 /// The TV items for page [page]: each line's Arabic in place of its English (on a plate in the game's colours), the
 /// parts of a row split at button icons spread over the row. [translate] gives a line's Arabic (and its keyword
 /// colours), or null when the package has none. Lines whose role is in [off] ('tabs', 'buttons') are left alone.
@@ -247,7 +254,8 @@ List<Map<String, Object>> pageItems(ScreenText s, String page, ({String text, St
       // Where this part sits in the row, by its share of the letters.
       final x = b[0] + b[2] * at / (total == 0 ? 1 : total), w = b[2] * (part.length + 1) / (total == 0 ? 1 : total);
       at += part.length + 1;
-      final t = parts.length == 1 && whole != null ? whole : translate(latin(part));
+      final word = i == title ? bigWord(part) : null;
+      final t = word != null ? (text: word, marked: null) : parts.length == 1 && whole != null ? whole : translate(latin(part));
       if (t == null) continue;
       final tone = i < s.tones.length ? s.tones[i] : const <int>[];
       items.add({
