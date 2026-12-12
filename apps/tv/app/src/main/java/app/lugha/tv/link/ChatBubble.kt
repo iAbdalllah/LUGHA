@@ -16,14 +16,17 @@ import android.graphics.drawable.Drawable
 class ChatBubble(color: Int, private val radius: Float, private val tail: Float, private val sent: Boolean) : Drawable() {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color; style = Paint.Style.FILL }
     private val path = Path()
+    private val tailPath = Path()
 
     override fun draw(canvas: Canvas) {
         val b = bounds
         val body = RectF(b.left + if (sent) 0f else tail, b.top.toFloat(), b.right - if (sent) tail else 0f, b.bottom.toFloat())
         path.reset()
         path.addRoundRect(body, radius, radius, Path.Direction.CW)
-        // The tail: from the body's bottom edge out to the outer corner, curving back up into the side.
+        // The tail: from the body's bottom edge out to the outer corner, curving back up into the side. Joined to the
+        // body as one shape, so the part they share is neither left out nor painted twice.
         val y = body.bottom
+        val path = tailPath.apply { reset() }
         if (sent) {
             path.moveTo(body.right - radius, y)
             path.quadTo(body.right, y, b.right.toFloat(), y)
@@ -36,7 +39,8 @@ class ChatBubble(color: Int, private val radius: Float, private val tail: Float,
             path.lineTo(body.left + radius, y - radius * 1.2f)
         }
         path.close()
-        canvas.drawPath(path, paint)
+        this.path.op(path, Path.Op.UNION)
+        canvas.drawPath(this.path, paint)
     }
 
     override fun setAlpha(alpha: Int) { paint.alpha = alpha }
