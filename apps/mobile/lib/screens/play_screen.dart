@@ -158,6 +158,13 @@ class ReadingSettings extends StatelessWidget {
           value: !d.pagesOff.contains(p),
           onChanged: (on) => app.setDisplay(d.copyWith(pagesOff: on ? ({...d.pagesOff}..remove(p)) : {...d.pagesOff, p})),
         ),
+      Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: OutlinedButton(
+          onPressed: d.pagesOff.length == DisplayPrefs.pages.length ? null : () => app.setDisplay(d.copyWith(pagesOff: DisplayPrefs.pages.toSet())),
+          child: Text(L.t('Dialogue only')),
+        ),
+      ),
       const Divider(),
       Row(children: [
         Expanded(child: Text(L.t('Stream quality'), style: t.titleMedium)),

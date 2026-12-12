@@ -121,6 +121,7 @@ class L {
     'A line read with a few letters off shows nothing rather than a guess.': 'السطر المقروء بأحرف غير دقيقة لا يُعرض بدل عرض تخمين.',
     'Like the general setting': 'مثل الإعداد العام',
     'Reset to defaults': 'استعادة الإعدادات الافتراضية',
+    'Dialogue only': 'الحوارات فقط',
   };
 
   /// English only where the key is not itself the English text.
