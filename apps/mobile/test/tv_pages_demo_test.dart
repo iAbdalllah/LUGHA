@@ -16,7 +16,7 @@ const code = String.fromEnvironment('TV_CODE');
 const web = String.fromEnvironment('WEB');
 const words = String.fromEnvironment('WORDS');
 const adb = String.fromEnvironment('ADB');
-const only = String.fromEnvironment('ONLY');
+const only = String.fromEnvironment('ONLY'); // names, comma-separated
 const shots = String.fromEnvironment('SHOTS', defaultValue: '.');
 const adbBin = String.fromEnvironment('ADB_BIN', defaultValue: 'adb');
 
@@ -33,8 +33,10 @@ void main() {
     final keys = LinkCrypto().generateKeys();
     final tv = await TvSender.pair(host: host, port: Frame.defaultPort, code: code, name: 'TV', senderName: 'Pages check', secretHex: keys.secretHex);
     tv.setStyle(fontScale: 1, bottom: true, bgOpacity: 0.75, extra: const DisplayPrefs().tvStyle());
-    for (final (name, off) in [('vm-map-keys-shops', <String>{}), ('vm-jason-stats', <String>{}), ('vm-photo-studio', {'buttons'}), ('demo-wasted', <String>{})]) {
-      if (only.isNotEmpty && name != only) continue;
+    final list = only.isNotEmpty
+        ? [for (final n in only.split(',')) (n, <String>{})]
+        : [('vm-map-keys-shops', <String>{}), ('vm-jason-stats', <String>{}), ('vm-photo-studio', {'buttons'}), ('demo-wasted', <String>{})];
+    for (final (name, off) in list) {
       await Process.run(adbBin, ['-s', adb, 'shell', 'am', 'start', '-a', 'android.intent.action.VIEW', '-d', '$web/$name.html', '-p', 'com.tcl.browser']);
       await Future<void>.delayed(const Duration(seconds: 4));
       final s = screen(name);

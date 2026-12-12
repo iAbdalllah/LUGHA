@@ -34,6 +34,22 @@ void main() {
       'gf-weapon-wheel': 'wheel',
       'vm-wardrobe-trunk': 'shop',
       'vm-clothing-store-outfit-heat': 'shop',
+      // From a PS5.
+      'ps-map-card': 'map',
+      'ps-people-jason': 'people',
+      'ps-brief-all': 'brief',
+      'ps-brief-dialogue': 'brief',
+      'ps-brief-help': 'brief',
+      'ps-brief-objective': 'brief',
+      'ps-progress-1': 'progress',
+      'ps-progress-6': 'progress',
+      'ps-progress-8': 'progress',
+      'ps-progress-11': 'progress',
+      'ps-stats': 'progress',
+      'ps-help-hud': 'help',
+      'ps-help-cardio': 'help',
+      'ps-game-load': 'game',
+      'ps-game-save': 'game',
     };
     final wrong = {for (final e in want.entries) if (detectPage(s[e.key]!) != e.value) e.key: detectPage(s[e.key]!)};
     expect(wrong, isEmpty);
@@ -91,5 +107,35 @@ void main() {
     expect(lineRole('BRIEF', [0.52, 0.03, 0.04, 0.02]), 'tabs');
     expect(lineRole('SET DESTINATION', [0.8, 0.9, 0.12, 0.02]), 'buttons');
     expect(lineRole('Waterside souvenir store selling', [0.55, 0.55, 0.2, 0.02]), 'text');
+  });
+  test('a paragraph the game wraps over rows goes to the package whole, over one plate', () {
+    String para(String k) => textBlocks(s[k]!).where((g) => g.expand((x) => x).length > 1).map((g) => g.map((p) => p.map((i) => s[k]!.lines[i]).join(' ')).join(' | ')).join(' # ');
+    expect(para('ps-game-load'), 'As a repercussion for their run-in with the Kingfishers, Brian is ghosted by his long-time broker, Arnold. Jason and Cal help track him down and a confrontation ensues.');
+    expect(para('ps-map-card'), "Kenton, the treasure hunter you met at Brian's, has work available. Drop by his place in Key Lento.");
+    // Rows split by icons ("bar ⚡ and burn", "❤ stamina ⚡ focus 👁 and more.") and paragraphs a blank line apart: one entry.
+    expect(para('ps-help-hud').split(' | ').length, 3);
+    expect(para('ps-help-hud'), contains('like health stamina focus and more.'));
+    expect(para('ps-help-cardio'), contains('stamina bar and burn calories'));
+    // Lists, tabs and short items stay apart.
+    expect(para('ps-stats'), isEmpty);
+    expect(para('ps-brief-dialogue'), isEmpty);
+
+    const load = 'As a repercussion for their run-in with the Kingfishers, Brian is ghosted by his long-time broker, Arnold. Jason and Cal help track him down and a confrontation ensues.';
+    ({String text, String? marked})? tr(String e) => switch (e) {
+          load => (text: 'عاقبة', marked: null),
+          'LOAD' => (text: 'تحميل', marked: null),
+          _ => null,
+        };
+    final items = pageItems(s['ps-game-load']!, 'game', tr);
+    final p = items.firstWhere((i) => i['text'] == 'عاقبة');
+    expect(p['lines'], 4);
+    expect(p['h'] as double, closeTo(0.724 + 0.021 - 0.613, 0.01));
+    expect(items.where((i) => i['text'] == 'عاقبة'), hasLength(1));
+    expect(items.where((i) => i['text'] == 'تحميل'), hasLength(2)); // the page title and the button: apart
+    // A long entry the package finds from each row alone: its Arabic once, over all the rows.
+    ({String text, String? marked})? part(String e) => e.startsWith('As a') || e.startsWith('Brian is') ? (text: 'كل الفقرة', marked: null) : null;
+    final once = pageItems(ScreenText(['As a repercussion for', 'Brian is ghosted'], [[0.6, 0.6, 0.3, 0.03], [0.6, 0.7, 0.3, 0.03]]), 'game', part);
+    expect(once, hasLength(1));
+    expect(once.first['lines'], 2);
   });
 }

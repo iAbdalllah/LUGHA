@@ -148,6 +148,11 @@ String? detectPage(ScreenText s) {
     return 'settings';
   }
   if (count(['save game', 'load game', 'new game']) >= 2) return 'game';
+  // Pages titled in the top-left corner: "GAME / LOAD", "PROGRESS / STATS", "HELP".
+  final corner = ls.where((l) => top(l) && l.x < 0.1).map((l) => l.text).join(' ');
+  if (corner.startsWith('game') && (corner.contains('load') || corner.contains('save'))) return 'game';
+  if (corner.startsWith('progress')) return 'progress';
+  if (corner.startsWith('help')) return 'help';
   // The first pause page: its six items, one under the other on the left.
   bool left(_Line l) => l.x < 0.4;
   if (count(['map', 'game', 'store', 'help', 'photo studio', 'settings'].map((c) => c), left) >= 4 &&
@@ -175,19 +180,19 @@ String? detectPage(ScreenText s) {
     return 'map';
   }
   if (mapButtons >= 2) return 'map';
-  if (ls.any((l) => top(l) && l.x < 0.3 && l.text == 'help')) return 'help';
   return null;
 }
 
 /// What a line on a page is: its tab bar ('tabs'), its button list ('buttons') or the page itself ('text').
 String lineRole(String text, List<double> box) {
   final t = norm(text);
-  if (box[1] < 0.12 && ['jason lucia', 'map', 'brief', 'progress', 'weapons', 'items', 'control scheme', 'controller', 'gameplay', 'display', 'camera', 'audio']
+  if (box[1] < 0.12 && ['jason lucia', 'map', 'brief', 'progress', 'weapons', 'items', 'control scheme', 'controller', 'gameplay', 'display', 'camera', 'audio',
+        'general', 'jason', 'lucia', 'basics', 'inventory', 'vehicles', 'wanted heat', 'combat movemen']
       .any((w) => says(t, w))) {
     return 'tabs';
   }
   const buttons = ['recenter', 'd view', 'add marker', 'set destination', 'exit', 'back', 'select', 'zoom', 'move', 'angle', 'hide ui', 'reset camera', 'restore default',
-      'save photo', 'wear', 'buy wear', 'remove from trunk', 'continue', 'retry', 'skip', 'quit', 'confirm', 'cancel'];
+      'save photo', 'wear', 'buy wear', 'remove from trunk', 'continue', 'retry', 'skip', 'quit', 'confirm', 'cancel', 'delete', 'load', 'overwrite'];
   if (box[0] > 0.6 && box[1] > 0.45 && t.split(' ').length <= 4 && buttons.any((w) => says(t, w))) return 'buttons';
   return 'text';
 }
@@ -255,7 +260,37 @@ List<Map<String, Object>> pageItems(ScreenText s, String page, ({String text, St
     }
   }
   final items = <Map<String, Object>>[];
+  Map<String, Object> look(({String text, String? marked}) t, List<double> b, int lines, int i) {
+    final tone = i < s.tones.length ? s.tones[i] : const <int>[];
+    return {
+      'text': t.text,
+      'marked': ?t.marked,
+      'x': b[0], 'y': b[1], 'w': b[2], 'h': b[3], 'lines': lines,
+      'kind': 'page',
+      if (tone.isNotEmpty && hexColor(tone[0]) != null) 'bg': hexColor(tone[0])!,
+      if (tone.length > 1 && hexColor(tone[1]) != null) 'fg': hexColor(tone[1])!,
+      if (tone.length > 2) 'solid': tone[2] == 1,
+    };
+  }
+
+  // Prose first: the game keeps a paragraph (or a help page's few paragraphs) as one entry, so its rows are looked up
+  // together — all of them, then each paragraph; rows nothing matched go on alone below.
+  final done = <int>{};
+  if (!big) {
+    for (final group in textBlocks(s)) {
+      String text(List<List<int>> ps) => ps.expand((r) => r).map((i) => latin(s.lines[i].trim())).join(' ');
+      for (final ps in [group, if (group.length > 1) ...group.map((p) => [p])]) {
+        final ids = ps.expand((r) => r).toList();
+        if (ids.any(done.contains) || ps.fold<int>(0, (a, p) => a + _rows(s, p).length) < 2) continue;
+        final t = translate(text(ps));
+        if (t == null) continue;
+        done.addAll(ids);
+        items.add(look(t, _union([for (final i in ids) s.boxes[i]]), ps.fold<int>(0, (a, p) => a + _rows(s, p).length), ids.first));
+      }
+    }
+  }
   for (var i = 0; i < n && items.length < 60; i++) {
+    if (done.contains(i)) continue;
     final b = s.boxes[i];
     final role = lineRole(s.lines[i], b);
     if (role != 'text' && off.contains(role)) continue;
@@ -286,5 +321,110 @@ List<Map<String, Object>> pageItems(ScreenText s, String page, ({String text, St
       });
     }
   }
-  return items;
+  // Rows of one long entry each found alone (the package matches a part of a long line) bring the same Arabic: once,
+  // over all of them.
+  final out = <Map<String, Object>>[];
+  for (final it in items) {
+    // Only rows one under the other, in one column: the same words elsewhere (a title and its list item, a page
+    // title and a button) stay apart.
+    bool under(Map<String, Object> o) {
+      final ox = o['x'] as double, ow = o['w'] as double, oy = o['y'] as double, oh = o['h'] as double;
+      final ix = it['x'] as double, iw = it['w'] as double, iy = it['y'] as double, ih = it['h'] as double;
+      final row = (oh / (o['lines'] as int)) > ih ? oh / (o['lines'] as int) : ih;
+      final aligned = (ox - ix).abs() < 0.02 || (ox + ow - ix - iw).abs() < 0.02;
+      final gap = iy > oy ? iy - (oy + oh) : oy - (iy + ih);
+      return aligned && gap < row * 2.6;
+    }
+    final same = it['role'] == null ? out.where((o) => o['role'] == null && o['text'] == it['text'] && under(o)).firstOrNull : null;
+    if (same == null) {
+      out.add(it);
+      continue;
+    }
+    final u = _union([
+      [same['x'] as double, same['y'] as double, same['w'] as double, same['h'] as double],
+      [it['x'] as double, it['y'] as double, it['w'] as double, it['h'] as double],
+    ]);
+    same..['x'] = u[0]..['y'] = u[1]..['w'] = u[2]..['h'] = u[3]..['lines'] = (same['lines'] as int) + (it['lines'] as int);
+  }
+  return out;
+}
+
+List<double> _union(List<List<double>> bs) {
+  var l = 1.0, t = 1.0, r = 0.0, b = 0.0;
+  for (final x in bs) {
+    l = x[0] < l ? x[0] : l;
+    t = x[1] < t ? x[1] : t;
+    r = x[0] + x[2] > r ? x[0] + x[2] : r;
+    b = x[1] + x[3] > b ? x[1] + x[3] : b;
+  }
+  return [l, t, r - l, b - t];
+}
+
+/// The rows of a paragraph (its lines, a row split by an icon counting once).
+List<List<int>> _rows(ScreenText s, List<int> para) {
+  final rows = <List<int>>[];
+  for (final i in para) {
+    final b = s.boxes[i];
+    final row = rows.where((r) => (s.boxes[r.first][1] + s.boxes[r.first][3] / 2 - (b[1] + b[3] / 2)).abs() < b[3] * 0.5).firstOrNull;
+    row == null ? rows.add([i]) : row.add(i);
+  }
+  return rows;
+}
+
+/// Prose on a page, as the game keeps it: groups (one entry) of paragraphs, each paragraph's lines in reading order.
+/// A paragraph's rows sit at one left edge with little space between; a row an icon splits is read as two pieces
+/// side by side; a group's paragraphs share the edge, a blank line apart. Only text with small letters (no tab bars,
+/// titles or lists of short items).
+List<List<List<int>>> textBlocks(ScreenText s) {
+  final n = s.lines.length < s.boxes.length ? s.lines.length : s.boxes.length;
+  final lower = RegExp('[a-z]');
+  final ids = [for (var i = 0; i < n; i++) if (lower.hasMatch(s.lines[i]) && lineRole(s.lines[i], s.boxes[i]) == 'text') i];
+  // Rows: pieces at one height, close side by side.
+  final rows = <List<int>>[];
+  for (final i in ids..sort((a, b) => s.boxes[a][1].compareTo(s.boxes[b][1]))) {
+    final b = s.boxes[i];
+    final row = rows.where((r) {
+      final u = _union([for (final j in r) s.boxes[j]]);
+      final gap = (b[0] > u[0] ? b[0] - (u[0] + u[2]) : u[0] - (b[0] + b[2]));
+      return (u[1] + u[3] / 2 - (b[1] + b[3] / 2)).abs() < b[3] * 0.5 && gap < 0.06;
+    }).firstOrNull;
+    row == null ? rows.add([i]) : row.add(i);
+  }
+  for (final r in rows) {
+    r.sort((a, b) => s.boxes[a][0].compareTo(s.boxes[b][0]));
+  }
+  rows.sort((a, b) => _union([for (final j in a) s.boxes[j]])[1].compareTo(_union([for (final j in b) s.boxes[j]])[1]));
+  // Paragraphs, then groups.
+  final groups = <List<List<int>>>[];
+  final lastRow = <List<int>>[];
+  final left = <double>[];
+  for (final r in rows) {
+    final u = _union([for (final j in r) s.boxes[j]]);
+    var placed = false;
+    for (var g = groups.length - 1; g >= 0 && !placed; g--) {
+      final p = _union([for (final j in lastRow[g]) s.boxes[j]]);
+      final h = p[3] > u[3] ? p[3] : u[3];
+      // The same left edge, or a little right of it (an icon at the row's start); about the same size (an icon in
+      // the row makes it read taller).
+      final dx = u[0] - left[g];
+      if (dx < -0.015 || dx > 0.015 + h * 1.6 || u[3] > p[3] * 1.8 || p[3] > u[3] * 1.8) continue;
+      final gap = u[1] - (p[1] + p[3]);
+      if (gap < -h * 0.3) continue;
+      if (gap < h * 0.8) {
+        groups[g].last.addAll(r);
+      } else if (gap < h * 2.6 && groups[g].expand((x) => x).length >= 2 && _rows(s, groups[g].expand((x) => x).toList()).length >= 2) {
+        groups[g].add([...r]);
+      } else {
+        continue;
+      }
+      lastRow[g] = r;
+      placed = true;
+    }
+    if (!placed) {
+      groups.add([[...r]]);
+      lastRow.add(r);
+      left.add(u[0]);
+    }
+  }
+  return groups;
 }

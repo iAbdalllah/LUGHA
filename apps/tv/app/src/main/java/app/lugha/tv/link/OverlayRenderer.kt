@@ -460,7 +460,9 @@ class OverlayRenderer(private val context: Context, private val layer: FrameLayo
         val v = (views[key] as? TextView) ?: TextView(context)
         val title = i.role == "title"
         val eh = i.h * sh; val ew = i.w * sw; val ex = i.x * sw; val ey = i.y * sh
-        val px = (eh * (if (title) 0.85f else 0.92f) * style.fontScale).coerceIn(12f, sh * 0.16f)
+        // A paragraph (several English rows): wrapped inside the English's column, at its rows' size.
+        val para = !title && i.lines > 1
+        var px = ((if (para) eh / i.lines else eh) * (if (title) 0.85f else 0.92f) * style.fontScale).coerceIn(12f, sh * 0.16f)
         val bg = i.bg ?: Color.rgb(24, 24, 32)
         v.apply {
             typeface = typeface(i.font ?: style.font)
@@ -493,6 +495,28 @@ class OverlayRenderer(private val context: Context, private val layer: FrameLayo
                 setPadding((px * 0.3f).toInt(), (px * 0.08f).toInt(), (px * 0.3f).toInt(), (px * 0.08f).toInt())
                 gravity = Gravity.START or Gravity.CENTER_VERTICAL
             }
+            if (para) {
+                maxLines = Int.MAX_VALUE
+                gravity = Gravity.START or Gravity.TOP
+                setLineSpacing(0f, 1.15f)
+            }
+        }
+        if (para) {
+            // Exactly the column's width; smaller letters (to 60%) when the Arabic runs much longer.
+            val cw = (ew + px * 0.6f).toInt().coerceAtMost((sw * 0.95f).toInt())
+            v.minWidth = cw; v.maxWidth = cw; v.minHeight = (eh * 1.05f).toInt()
+            val first = px
+            while (true) {
+                v.measure(View.MeasureSpec.makeMeasureSpec(cw, View.MeasureSpec.EXACTLY), View.MeasureSpec.UNSPECIFIED)
+                if (v.measuredHeight <= eh * 1.2f || px <= first * 0.6f) break
+                px *= 0.92f
+                v.setTextSize(TypedValue.COMPLEX_UNIT_PX, px)
+            }
+            val w = v.measuredWidth; val h = v.measuredHeight
+            val cx = ex + ew / 2f
+            val left = if (cx >= sw * 0.6f) ex + ew + first * 0.3f - w else ex - first * 0.3f
+            val top = ey - first * 0.15f
+            return Triple(key, v, Rect(left.toInt().coerceIn(0, (sw - w).coerceAtLeast(0)), top.toInt().coerceIn(0, (sh - h).coerceAtLeast(0)), w, h))
         }
         val maxW = (ew * 1.8f).coerceAtLeast(px * 9f).coerceAtLeast(sw * 0.12f).coerceAtMost(sw * 0.9f).toInt()
         // At least the English's size, so none of it shows around the Arabic.
