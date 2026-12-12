@@ -74,6 +74,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   Future<void> init() async {
     final server = await _secure.read(key: 'server');
     L.lang = await _secure.read(key: 'lang') ?? 'ar';
+    light = await _secure.read(key: 'theme') == 'light';
     api = ApiClient(baseUrl: server != null ? Uri.parse(server) : defaultServer(), token: await _secure.read(key: 'token'), language: L.lang);
     await loadRemotePlay();
     final d = await _secure.read(key: 'display');
@@ -97,6 +98,15 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
         await _prepareEngineOffline();
       }
     }
+    notifyListeners();
+  }
+
+  /// The app's look: light or dark (dark by default, easier next to a TV in a dark room).
+  bool light = false;
+
+  Future<void> setLight(bool v) async {
+    light = v;
+    await _secure.write(key: 'theme', value: v ? 'light' : 'dark');
     notifyListeners();
   }
 
@@ -455,7 +465,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       _tvWanted = true;
       unawaited(ensureTv());
       _rpSub ??= RemotePlay.events.listen(_onRp);
-      await RemotePlay.start(r, area: area, areas: _rpAreas());
+      await RemotePlay.start(r, area: area, areas: _rpAreas(), height: display.streamHeight, background: display.screenOff);
     } on RemotePlayException catch (e) {
       rpStatus = '$e';
     }
@@ -521,7 +531,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     if (text == rpLastSource) return;
     rpLastSource = text;
     notifyListeners();
-    Hit? look(String q) => engine?.lookup(q);
+    Hit? look(String q) => pageOn(engine?.lookup(q));
     // Reading areas with their positions: every area's text is matched on its own and goes to the TV with its design.
     final ev = _rpLast;
     final areas = display.areas.where((a) => a.enabled).toList();
@@ -550,6 +560,12 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     tv?.show(known.toSet().join('  ·  '));
   }
 
+  /// [h] unless it belongs to a game page the player turned off (phone chats, menus and map, items, hints).
+  Hit? pageOn(Hit? h) => h == null || h.scene == null || !display.pagesOff.contains(h.scene) ? h : null;
+
+  /// A sure match: the line as written (or a known alias), not one read a few letters off.
+  static bool sure(Hit h) => h.method != 'fuzzy' && h.method != 'ocr_folded' && h.score >= 0.97;
+
   /// Found pieces with the same Arabic once (a prompt read twice), in order.
   List<Found<Hit>> _distinct(Iterable<Found<Hit>> fs) {
     final seen = <String>{};
@@ -567,7 +583,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       fs.any((f) => f.hit.marked != null) ? fs.map((f) => _shown(f, marked: true)).join(sep) : null;
 
   /// The subtitle reading area (drawn over the English as a box), as opposed to hint and prompt areas.
-  bool _dialogueArea(ReadingArea a) => (a.place == 'over' || a.place == 'auto') && (a.look == 'box' || a.look == 'auto');
+  bool _dialogueArea(ReadingArea a) => (a.place == 'over' || a.place == 'auto') && (a.look == 'box' || a.look == 'auto' || a.look == 'outline');
 
   /// The speaker's name as the translators wrote it in the package glossary ("Brian" → "براين"); the English name
   /// when the glossary has none. Case and a trailing dot or space from the reader don't matter.
@@ -598,9 +614,19 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     }
     final items = <Map<String, dynamic>>[];
     final shown = <String>[];
+    final look0 = look;
     for (final MapEntry(key: a, value: idx) in groups.entries) {
       if (a < 0 || a >= areas.length) continue;
       final area = areas[a];
+      // "Only sure matches": in this area a loosely read line shows nothing rather than a guess.
+      Hit? look(String q) { final h = look0(q); return h != null && (!area.sure || sure(h)) ? h : null; }
+      // "Box straight away": the English is covered as soon as it shows, while there is no translation for it (yet).
+      void cover() {
+        final bs = [for (final n in idx) ev.boxes[n]];
+        final x = bs.map((b) => b[0]).reduce(math.min), y = bs.map((b) => b[1]).reduce(math.min);
+        final r = bs.map((b) => b[0] + b[2]).reduce(math.max), b = bs.map((b) => b[1] + b[3]).reduce(math.max);
+        items.add({'text': '', 'cover': true, 'x': x, 'y': y, 'w': r - x, 'h': b - y, 'lines': idx.length, 'area': area.tvStyle()});
+      }
       final text = fromSpeaker([for (final n in idx) ev.lines[n]]).join(' ').trim();
       String? target, speaker, marked;
       final f = findLine(text, look);
@@ -628,6 +654,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
             pieces.add((found: found, box: b, first: n, lines: 1));
           }
         }
+        if (pieces.isEmpty && area.early) cover();
         for (final p in pieces) {
           final t = p.found.map(_shown).join('  ');
           final m = _markedOrNull(p.found, '  ');
@@ -643,7 +670,10 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
           for (final n in idx.take(12))
             for (final part in glyphParts(ev.lines[n]).length > 1 ? glyphParts(ev.lines[n]) : [ev.lines[n].trim()]) findLine(part, look),
         ].whereType<Found<Hit>>());
-        if (found.isEmpty) continue;
+        if (found.isEmpty) {
+          if (area.early) cover();
+          continue;
+        }
         target = found.map(_shown).join('\n');
         marked = _markedOrNull(found, '\n');
       }
@@ -662,7 +692,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       RemotePlay.caption('');
       return;
     }
-    tv?.showItems(shown.join('\n'), items);
+    tv?.showItems(shown.isEmpty ? ' ' : shown.join('\n'), items);
     RemotePlay.caption(shown.join('\n'));
   }
 

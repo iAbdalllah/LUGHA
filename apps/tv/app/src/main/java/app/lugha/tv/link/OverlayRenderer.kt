@@ -43,6 +43,9 @@ class OverlayRenderer(private val context: Context, private val layer: FrameLayo
     private val amber = Color.rgb(0xE9, 0xB4, 0x4C)
     private val dm get() = context.resources.displayMetrics
 
+    /** Stacking areas: their recent lines (newest last) and when each arrived, so earlier ones stay above the newest. */
+    private val stacks = mutableMapOf<String, MutableList<Pair<SubItem, Long>>>()
+
     /** Where each designed area's card is attached and its text size, so it stays put between frames. */
     private class Slot(val ax: Float, val ay: Float, val px: Float, val at: Long = System.currentTimeMillis())
     private val slots = mutableMapOf<String, Slot>()
@@ -55,6 +58,7 @@ class OverlayRenderer(private val context: Context, private val layer: FrameLayo
         layer.removeAllViews()
         views.clear()
         hold.clear()
+        stacks.clear()
         history.clear()
         slots.clear()
         lastSid = null
@@ -72,12 +76,14 @@ class OverlayRenderer(private val context: Context, private val layer: FrameLayo
         val now = System.currentTimeMillis()
         val style = s.style
         val sub = s.subtitle
-        val items = when {
+        val sent = when {
             sub == null -> emptyList()
             sub.items.isNotEmpty() -> sub.items
             // Older senders: one line at the style's position.
             else -> listOf(SubItem(sub.text, sub.speaker, (1f - style.maxWidth) / 2f, style.positionY - 0.025f, style.maxWidth, 0.05f, 1, marked = sub.marked))
         }
+        // Plain boxes over English that has no translation yet: drawn as they are, never held or kept in the history.
+        val (covers, items) = sent.partition { it.cover }
         if (sub?.sid != lastSid || force) {
             if (sub?.sid != lastSid) {
                 hold.update(items, now)
@@ -99,7 +105,7 @@ class OverlayRenderer(private val context: Context, private val layer: FrameLayo
         val gap = (sh * 0.006f).toInt()
         val above = style.display == "above"
 
-        data class Piece(val key: String, val view: View, val want: Rect, val alpha: Float = 1f)
+        data class Piece(val key: String, val view: View, val want: Rect, val alpha: Float = 1f, val fadeMs: Int? = null)
         val pieces = mutableListOf<Piece>()
 
         sc.block?.let { b ->
@@ -148,7 +154,16 @@ class OverlayRenderer(private val context: Context, private val layer: FrameLayo
             // Busy scenes (several people talking): only the newest lines, never a growing stack — an earlier line is
             // shown (dimmed) only while nothing new is on screen in this area.
             val current = all.filter { !it.second }
-            val list = (if (current.isEmpty()) all.take(1) else current).sortedBy { it.first.y }.takeLast(2)
+            val a0 = all.first().first.area!!
+            // Stacking: the earlier lines stay above the newest (up to 3), like a chat log growing from the bottom.
+            val list = if (a0.stack) {
+                // Up to 3 lines from the last 12 s, oldest on top; a line already there is not repeated.
+                val mem = stacks.getOrPut(name) { mutableListOf() }
+                for ((i, _) in current) if (mem.none { it.first.text == i.text }) mem += i to now
+                mem.removeAll { now - it.second > 12_000 }
+                while (mem.size > 3) mem.removeAt(0)
+                mem.map { (i, _) -> i to (current.none { it.first.text == i.text }) }.ifEmpty { all.takeLast(1) }
+            } else (if (current.isEmpty()) all.take(1) else current).sortedBy { it.first.y }.takeLast(2)
             val a = list.first().first.area!!
             val place = if (a.place == "auto") "over" else a.place
             val its = list.filter { !it.second }.map { it.first }.ifEmpty { list.map { it.first } }
@@ -160,9 +175,14 @@ class OverlayRenderer(private val context: Context, private val layer: FrameLayo
             // The dialogue area (subtitles) keeps one text size for the whole game: sizing it from each frame's English
             // made it jump whenever the recogniser read a line taller, merged two rows, or caught a speaker name.
             val dialogue = !a.instructions
-            var px = if (dialogue) (sh * 0.03f * style.fontScale * a.font).coerceIn(14f, sh * 0.06f)
-                     else (lineH * 0.9f * style.fontScale * a.font).coerceIn(14f, sh * 0.05f * a.font.coerceAtLeast(0.5f))
-            if (!dialogue && slot != null && kotlin.math.abs(px - slot.px) / slot.px < 0.3f) px = slot.px
+            var px = when {
+                // The player's own size (px on a 1080p picture) or the game's text height.
+                a.sizePx != null -> a.sizePx * sh / 1080f * style.fontScale
+                a.matchGame -> (lineH * 0.95f).coerceIn(12f, sh * 0.08f)
+                dialogue -> (sh * 0.03f * style.fontScale * a.font).coerceIn(14f, sh * 0.06f)
+                else -> (lineH * 0.9f * style.fontScale * a.font).coerceIn(14f, sh * 0.05f * a.font.coerceAtLeast(0.5f))
+            }
+            if ((!dialogue || a.matchGame) && slot != null && kotlin.math.abs(px - slot.px) / slot.px < 0.3f) px = slot.px
             val v = (views[key] as? LinearLayout) ?: LinearLayout(context)
             fillArea(v, list, a, px, style)
             // Width: the English (or the reading area / custom box), times the player's box width; never the whole screen.
@@ -177,7 +197,10 @@ class OverlayRenderer(private val context: Context, private val layer: FrameLayo
             val maxW = if (dialogue) (maxOf(a.rw * sw, englishW, sw * 0.6f) * a.boxW).coerceIn(sw * 0.3f, sw * 0.9f).toInt()
                        else (baseW * a.boxW).coerceIn(sw * 0.12f, sw * 0.9f).toInt()
             // Over the English (or below a game box): as wide as it, so it lines up with what the game drew.
-            v.minimumWidth = if (!dialogue && (place == "over" || place == "below" || place == "above") && a.look != "subtitle") (englishW * a.boxW).toInt().coerceAtMost(maxW) else 0
+            v.minimumWidth = if (a.minBox && place == "over") (englishW * 1.04f).toInt().coerceAtMost(maxW)
+                else if (!dialogue && (place == "over" || place == "below" || place == "above") && a.look != "subtitle" && a.look != "outline") (englishW * a.boxW).toInt().coerceAtMost(maxW) else 0
+            // "At least the game's text": the box also covers the English's full height.
+            v.minimumHeight = if (a.minBox && place == "over") ((ub - uy) * sh * 1.08f).toInt() else 0
             v.measure(View.MeasureSpec.makeMeasureSpec(maxW, View.MeasureSpec.AT_MOST), View.MeasureSpec.UNSPECIFIED)
             val w = v.measuredWidth
             val h = v.measuredHeight.coerceAtMost((sh * 0.3f).toInt())
@@ -211,7 +234,7 @@ class OverlayRenderer(private val context: Context, private val layer: FrameLayo
             val r = Rect(left.toInt().coerceIn(0, (sw - w).coerceAtLeast(0)), top.toInt().coerceIn(0, (sh - h).coerceAtLeast(0)), w, h)
             val alpha = if (list.all { it.second }) 0.6f else 1f
             // Designed areas keep their place; only the general pieces make way around them.
-            fixedOwn += Piece(key, v, r, alpha)
+            fixedOwn += Piece(key, v, r, alpha, a.fadeMs)
         }
         // A card whose area has nothing now: forget its slot after a while so the next line can settle afresh.
         slots.keys.retainAll(own.map { "area:" + it.first.area!!.name.ifEmpty { it.first.text } }.toSet() + slots.filter { now - it.value.at < 4000 }.keys)
@@ -251,6 +274,21 @@ class OverlayRenderer(private val context: Context, private val layer: FrameLayo
                 }
             }
         }
+        // Boxes over English with no translation yet (areas set to "box straight away"): just the plate, on the English.
+        if (style.display != "history") covers.forEachIndexed { n, i ->
+            val a = i.area
+            val key = "cover:${a?.name ?: n}"
+            val v = views[key] ?: View(context)
+            val p = a?.bg ?: style.plateRgb
+            val scale = sh / 1080f
+            v.background = GradientDrawable().apply {
+                setColor(Color.argb(((a?.opacity ?: style.bgOpacity.coerceAtLeast(0.85f)) * 255).toInt(), Color.red(p), Color.green(p), Color.blue(p)))
+                cornerRadius = (a?.radius ?: 6f) * scale
+            }
+            val padX = sw * 0.006f; val padY = sh * 0.006f
+            val r = Rect((i.x * sw - padX).toInt(), (i.y * sh - padY).toInt(), (i.w * sw + 2 * padX).toInt(), (i.h * sh + 2 * padY).toInt())
+            fixedOwn += Piece(key, v, r, 1f, 0)
+        }
         // The subtitle block and hand-placed areas stay put; everything else makes way for them.
         val blockPieces = pieces.take(if (sc.block != null) 1 else 0)
         val ordered = blockPieces + fixedOwn + movableOwn + pieces.drop(blockPieces.size)
@@ -280,7 +318,7 @@ class OverlayRenderer(private val context: Context, private val layer: FrameLayo
 
         val keep = pieces.map { it.key }.toMutableSet().apply { if (style.historySide != "off" && history.items.isNotEmpty()) add("history") }
         views.keys.filter { it !in keep }.forEach { layer.removeView(views.remove(it)) }
-        pieces.forEachIndexed { n, p -> put(p.key, p.view, rects[n], p.alpha, style.fadeMs) }
+        pieces.forEachIndexed { n, p -> put(p.key, p.view, rects[n], p.alpha, p.fadeMs ?: style.fadeMs) }
 
         if (style.readHold) hold.nextExpiry()?.let { main.postDelayed(again, (it - now).coerceIn(50, 5000)) }
     }
@@ -437,7 +475,7 @@ class OverlayRenderer(private val context: Context, private val layer: FrameLayo
         }
     }
 
-    private fun typeface(font: String): Typeface {
+    private fun typeface(font: String, bold: Boolean = true): Typeface {
         val res = when (font) {
             "naskh" -> R.font.noto_naskh_arabic
             "kufi" -> R.font.noto_kufi_arabic
@@ -447,6 +485,7 @@ class OverlayRenderer(private val context: Context, private val layer: FrameLayo
             else -> 0
         }
         val base = if (res != 0) androidx.core.content.res.ResourcesCompat.getFont(context, res) ?: Typeface.DEFAULT else Typeface.DEFAULT
+        if (!bold) return base
         return if (Build.VERSION.SDK_INT >= 28) Typeface.create(base, 600, false) else Typeface.create(base, Typeface.BOLD)
     }
 
@@ -511,39 +550,39 @@ class OverlayRenderer(private val context: Context, private val layer: FrameLayo
         cornerRadius = if (style.mode == "native") 4f else px * 0.3f
     }
 
-    /** One designed area: its lines on its look ("card": dark with an accent edge; "box"; "subtitle": on the picture). */
+    /** One designed area: its lines on its look ("card": dark with an accent edge; "box"; "subtitle": on the picture;
+     *  "outline": on the picture with a real outline, like the game's own subtitles), in the player's text look. */
     private fun fillArea(v: LinearLayout, lines: List<Pair<SubItem, Boolean>>, a: AreaStyle, px: Float, style: OverlayStyle) {
         v.removeAllViews()
         v.orientation = LinearLayout.HORIZONTAL
         v.layoutDirection = View.LAYOUT_DIRECTION_RTL
         val look = if (a.look == "auto") (if (style.mode == "outline") "subtitle" else "box") else a.look
-        val padV = (px * 0.28f * a.boxH).toInt()
-        val padH = (px * 0.5f).toInt()
+        val scale = px / 30f // the player's px values are for a 1080p picture, where text is about 30 px
+        val k = context.resources.displayMetrics.heightPixels / 1080f
+        val padV = a.pad?.let { (it * k).toInt() } ?: (px * 0.28f * a.boxH).toInt()
+        val padH = a.pad?.let { (it * 1.6f * k).toInt() } ?: (px * 0.5f).toInt()
         val first = lines.firstOrNull { !it.second }?.first ?: lines.first().first
-        val fg = when (look) {
+        val plate = a.bg ?: (if (look == "card") Color.rgb(20, 22, 27) else style.plateRgb)
+        val fg = a.fg ?: when (look) {
             "card" -> Color.WHITE
             "subtitle" -> first.toneFg ?: Color.WHITE
-            else -> {
-                val p = a.bg ?: style.plateRgb
-                if ((0.2126 * Color.red(p) + 0.7152 * Color.green(p) + 0.0722 * Color.blue(p)) / 255 > 0.6) Color.rgb(18, 18, 23) else Color.WHITE
-            }
+            "outline" -> Color.WHITE
+            else -> if ((0.2126 * Color.red(plate) + 0.7152 * Color.green(plate) + 0.0722 * Color.blue(plate)) / 255 > 0.6) Color.rgb(18, 18, 23) else Color.WHITE
         }
         v.background = when (look) {
             "card" -> GradientDrawable().apply {
-                val c = a.bg ?: Color.rgb(20, 22, 27)
-                setColor(Color.argb(232, Color.red(c), Color.green(c), Color.blue(c)))
-                cornerRadius = px * 0.22f
+                setColor(Color.argb(((a.opacity ?: 0.91f) * 255).toInt(), Color.red(plate), Color.green(plate), Color.blue(plate)))
+                cornerRadius = a.radius?.let { it * k } ?: (px * 0.22f)
                 setStroke(1, Color.argb(60, 255, 255, 255))
             }
             "box" -> GradientDrawable().apply {
-                val p = a.bg ?: style.plateRgb
-                setColor(Color.argb((style.bgOpacity * 255).toInt(), Color.red(p), Color.green(p), Color.blue(p)))
-                cornerRadius = px * 0.3f
+                setColor(Color.argb(((a.opacity ?: style.bgOpacity) * 255).toInt(), Color.red(plate), Color.green(plate), Color.blue(plate)))
+                cornerRadius = a.radius?.let { it * k } ?: (px * 0.3f)
             }
             else -> null
         }
         // The accent edge sits on the reading side (right, for Arabic).
-        a.accent?.takeIf { look != "subtitle" }?.let { c ->
+        a.accent?.takeIf { look != "subtitle" && look != "outline" }?.let { c ->
             v.addView(View(context).apply { setBackgroundColor(c) }, LinearLayout.LayoutParams((px * 0.14f).toInt().coerceAtLeast(3), LinearLayout.LayoutParams.MATCH_PARENT))
         }
         val col = LinearLayout(context).apply {
@@ -551,23 +590,28 @@ class OverlayRenderer(private val context: Context, private val layer: FrameLayo
             setPadding(padH, padV, padH, padV)
         }
         val g = when (a.align) { "right" -> Gravity.RIGHT; "left" -> Gravity.LEFT; else -> Gravity.CENTER_HORIZONTAL }
+        val face = typeface(a.typeface.ifEmpty { style.font }, a.bold)
+        fun TextView.common(i: SubItem) {
+            setTextSize(TypedValue.COMPLEX_UNIT_PX, px)
+            textDirection = View.TEXT_DIRECTION_RTL
+            gravity = g
+            setLineSpacing(0f, a.spacing)
+            // Subtitles: 2 lines at most (busy scenes stay compact). Hints, cards and stacked lines keep their text.
+            maxLines = if (look == "card" || look == "box" && a.place != "over" || a.stack) 5 else 2
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            typeface = face
+        }
         for ((i, old) in lines) {
-            col.addView(TextView(context).apply {
-                setTextSize(TypedValue.COMPLEX_UNIT_PX, px)
-                textDirection = View.TEXT_DIRECTION_RTL
-                gravity = g
-                setLineSpacing(0f, 1.1f)
-                // Subtitles: 2 lines at most (busy scenes stay compact). Hints and cards keep their whole text.
-                maxLines = if (look == "card" || look == "box" && a.place != "over") 5 else 2
-                ellipsize = android.text.TextUtils.TruncateAt.END
-                typeface = typeface(style.font)
-                text = line(i.text, i.speaker, i.marked)
+            val text = line(i.text, i.speaker, i.marked.takeIf { a.keys })
+            val tv = TextView(context).apply {
+                common(i)
+                this.text = text
                 setTextColor(fg)
                 // Text on the picture: an outline for contrast, in the area's accent colour when it has one (a frame in
                 // the game's own colours, like the reference's "Vice City" style).
                 if (look == "subtitle") {
                     val acc = a.accent
-                    if (acc != null) {
+                    if (acc != null && a.fg == null) {
                         // GTA VI style: the text in a sunset gradient from the accent to warm orange, dark outline.
                         setTextColor(Color.WHITE)
                         setShadowLayer(px * 0.2f, 0f, px * 0.04f, Color.argb(235, 12, 10, 28))
@@ -577,8 +621,25 @@ class OverlayRenderer(private val context: Context, private val layer: FrameLayo
                         }
                     } else setShadowLayer(px * 0.18f, 0f, 0f, edge(fg))
                 }
-                alpha = if (old) 0.55f else 1f
-            }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+                if (a.shadow) setShadowLayer(px * 0.16f, px * 0.05f, px * 0.07f, Color.argb(200, 0, 0, 0))
+            }
+            val row: View = if (look == "outline" && a.strokeW > 0f) {
+                // The game's look: the same text drawn twice — a thick outline underneath, the filled text on top. The
+                // outline copy drops the colour spans so keywords keep a dark edge like everything else.
+                FrameLayout(context).apply {
+                    addView(TextView(context).apply {
+                        common(i)
+                        this.text = SpannableStringBuilder(text).apply { getSpans(0, length, ForegroundColorSpan::class.java).forEach { removeSpan(it) } }
+                        setTextColor(a.stroke)
+                        paint.style = android.graphics.Paint.Style.STROKE
+                        paint.strokeJoin = android.graphics.Paint.Join.ROUND
+                        paint.strokeWidth = a.strokeW * 2f * scale.coerceAtLeast(0.6f)
+                    }, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT))
+                    addView(tv, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT))
+                }
+            } else tv
+            row.alpha = if (old) (if (a.stack) 0.8f else 0.55f) else 1f
+            col.addView(row, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         }
         v.addView(col, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
     }

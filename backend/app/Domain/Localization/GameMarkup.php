@@ -70,10 +70,20 @@ final class GameMarkup
         return preg_replace_callback('/~BLIP_EMOJI_([A-Z0-9_]+)~/', fn ($m) => isset(self::EMOJI[$m[1]]) ? ' '.self::EMOJI[$m[1]].' ' : ' ', $text);
     }
 
-    /** The line's screen from the extraction tool's group label ("Group=Mạng xã hội" = the phone's social feed). */
+    /**
+     * The game page a line belongs to, from the extraction tool's group label: 'social' (the phone's chats and feed),
+     * 'ui' (menus, map and other screens), 'items' (names of items, vehicles and places), 'help' (hints and help).
+     * Dialogue and subtitles have none: players can turn pages off in the apps, never the story.
+     */
+    public const SCREENS = ['Mạng xã hội' => 'social', 'Giao diện' => 'ui', 'Vật phẩm' => 'items', 'Hướng dẫn' => 'help'];
+
     public static function screen(?string $context): ?string
     {
-        return $context !== null && str_contains($context, 'Group=Mạng xã hội') ? 'social' : null;
+        if ($context === null || ! preg_match('/Group=([^|;]+)/u', $context, $m)) {
+            return null;
+        }
+
+        return self::SCREENS[trim($m[1])] ?? null;
     }
 
     /** "~tone~ [laughs] ~tone~": a sound cue the game does not show with the subtitle. */

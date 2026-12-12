@@ -3,7 +3,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'l10n.dart';
 import 'screens/account_screen.dart';
-import 'screens/devices_screen.dart';
+import 'screens/home_screen.dart';
 import 'screens/library_screen.dart';
 import 'screens/play_screen.dart';
 import 'screens/sign_in_screen.dart';
@@ -31,7 +31,13 @@ class LughaApp extends StatelessWidget {
         locale: Locale(L.lang),
         supportedLocales: const [Locale('ar'), Locale('en')],
         localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        themeMode: app.light ? ThemeMode.light : ThemeMode.dark,
         theme: ThemeData(
+          brightness: Brightness.light,
+          colorScheme: ColorScheme.fromSeed(seedColor: amber, brightness: Brightness.light, surface: const Color(0xFFFBF8F2)),
+          scaffoldBackgroundColor: const Color(0xFFF4F1EA),
+        ),
+        darkTheme: ThemeData(
           brightness: Brightness.dark,
           colorScheme: ColorScheme.fromSeed(seedColor: amber, brightness: Brightness.dark, surface: const Color(0xFF16181D)),
           scaffoldBackgroundColor: const Color(0xFF0E0F12),
@@ -66,23 +72,26 @@ class _ShellState extends State<Shell> {
   }
 
   void _onApp() {
-    if (widget.app.deviceLimitReached && _tab != 3) setState(() => _tab = 3); // show Devices so a slot can be freed
+    if (widget.app.deviceLimitReached && _tab != 4) setState(() => _tab = 4); // show Account (its devices) so a slot can be freed
   }
 
   @override
   Widget build(BuildContext context) {
     final app = widget.app;
-    final pages = [LibraryScreen(app: app), PlayScreen(app: app), TvScreen(app: app), DevicesScreen(app: app), AccountScreen(app: app)];
+    final pages = [
+      HomeScreen(app: app, open: (i) => setState(() => _tab = i)),
+      LibraryScreen(app: app), PlayScreen(app: app), TvScreen(app: app), AccountScreen(app: app),
+    ];
     return Scaffold(
       body: SafeArea(child: pages[_tab]),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _tab,
         onDestinationSelected: (i) => setState(() => _tab = i),
         destinations: [
+          NavigationDestination(icon: const Icon(Icons.home_outlined), selectedIcon: const Icon(Icons.home), label: L.t('Home')),
           NavigationDestination(icon: const Icon(Icons.library_books_outlined), label: L.t('Library')),
           NavigationDestination(icon: const Icon(Icons.sports_esports_outlined), label: L.t('PS5')),
           NavigationDestination(icon: const Icon(Icons.tv_outlined), label: L.t('TV')),
-          NavigationDestination(icon: const Icon(Icons.devices_outlined), label: L.t('Devices')),
           NavigationDestination(icon: const Icon(Icons.person_outline), label: L.t('Account')),
         ],
       ),

@@ -1,7 +1,7 @@
 name: lugha_mobile
 description: LUGHA companion app — library, packages, devices and TV remote.
 publish_to: none
-version: 0.1.0+12
+version: 0.1.0+13
 
 environment:
   sdk: ">=3.8.0 <4.0.0"
@@ -31,4 +31,15 @@ dev_dependencies:
   fake_async: ^1.3.1
 
 flutter:
+  fonts:
+    - family: naskh
+      fonts: [{asset: assets/fonts/noto_naskh_arabic.ttf}]
+    - family: kufi
+      fonts: [{asset: assets/fonts/noto_kufi_arabic.ttf}]
+    - family: cairo
+      fonts: [{asset: assets/fonts/cairo.ttf}]
+    - family: tajawal
+      fonts: [{asset: assets/fonts/tajawal_bold.ttf}]
+    - family: amiri
+      fonts: [{asset: assets/fonts/amiri_bold.ttf}]
   uses-material-design: true

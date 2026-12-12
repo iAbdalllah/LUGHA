@@ -33,6 +33,8 @@ data class SubItem(
     val nameColor: Int? = null,
     /** [text] with the game's keyword colours as ~x~…~s~ ("اركب ~o~الطيارة~s~"), when the line has any. */
     val marked: String? = null,
+    /** No text: a plain box over the English, which has no translation (yet), when its area asks for one. */
+    val cover: Boolean = false,
 )
 
 /**
@@ -56,13 +58,28 @@ data class AreaStyle(
     val bg: Int? = null,
     /** The reading area itself (fractions of the screen; 0 = not sent by an older sender), to size and anchor steadily. */
     val rx: Float = 0f, val ry: Float = 0f, val rw: Float = 0f, val rh: Float = 0f,
+    // ---- The player's text look (null / default: the look the TV picks) ----
+    /** Font id ("": the general one), text colour, the game's keyword colours on or off. */
+    val typeface: String = "", val fg: Int? = null, val keys: Boolean = true,
+    /** Box opacity 0–1, inner padding and corner rounding (px at 1080p). */
+    val opacity: Float? = null, val pad: Float? = null, val radius: Float? = null,
+    /** Text size in px at 1080p; or as tall as the game's text. */
+    val sizePx: Float? = null, val matchGame: Boolean = false, val bold: Boolean = true, val spacing: Float = 1.1f,
+    /** Outline colour and thickness (px at 1080p) for text without a box; a soft shadow. */
+    val stroke: Int = android.graphics.Color.BLACK, val strokeW: Float = 1.2f, val shadow: Boolean = false,
+    /** Box at least as big as the English; lines stack up from the bottom; this area's fade-in (ms). */
+    val minBox: Boolean = false, val stack: Boolean = false, val fadeMs: Int? = null,
 ) {
     /** Drawn by its own rules rather than the general subtitle block / HUD layout. */
-    val own get() = place != "auto" || look != "auto" || rw > 0f
+    val own get() = place != "auto" || look != "auto" || rw > 0f || styled
+
+    /** The player changed how this area's text looks. */
+    val styled get() = typeface.isNotEmpty() || fg != null || !keys || opacity != null || pad != null || radius != null || sizePx != null ||
+        matchGame || !bold || spacing != 1.1f || shadow || minBox || stack || fadeMs != null
 
     /** A designed area that is not the dialogue one (hints, prompts, mission text): still drawn in history-only
      *  display, and kept out of the history panel. */
-    val instructions get() = own && !((place == "over" || place == "auto") && (look == "box" || look == "auto"))
+    val instructions get() = own && !((place == "over" || place == "auto") && (look == "box" || look == "auto" || look == "outline"))
 }
 
 /** [items] place each piece over its English; empty = show [text] at the style's position. */

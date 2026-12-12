@@ -161,7 +161,9 @@ class RemotePlay {
 
   /// Open the Remote Play session and start reading [area] of each frame (no video is shown, no audio played).
   /// [areas]: reading areas — text is read only inside them (empty: just [area]).
-  static Future<void> start(Registration r, {Area area = Area.subtitles, List<Area> areas = const [], int fps = 6}) => _call('start', {
+  /// [height]: the stream's picture, 720 or 1080. [background]: keep reading while the phone is locked or another app
+  /// is open (iPhone; uses more battery).
+  static Future<void> start(Registration r, {Area area = Area.subtitles, List<Area> areas = const [], int fps = 6, int height = 720, bool background = true}) => _call('start', {
         'host': r.host,
         'ps5': r.ps5,
         'registKey': base64Encode(r.registKey),
@@ -169,6 +171,8 @@ class RemotePlay {
         'area': area.toMap(),
         'areas': [for (final a in areas) a.toMap()],
         'fps': fps,
+        'height': height,
+        'background': background,
       });
 
   static Future<void> setArea(Area area, {List<Area> areas = const []}) => _call('setArea', {'area': area.toMap(), 'areas': [for (final a in areas) a.toMap()]});

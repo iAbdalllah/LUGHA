@@ -16,7 +16,26 @@ class ReadingArea {
       this.font = 1,
       this.boxW = 1,
       this.boxH = 1,
-      this.accent});
+      this.accent,
+      this.typeface = '',
+      this.fg,
+      this.keys = true,
+      this.bg,
+      this.opacity,
+      this.pad,
+      this.radius,
+      this.sizePx,
+      this.matchGame = false,
+      this.bold = true,
+      this.spacing = 1.1,
+      this.stroke = '#000000',
+      this.strokeW = 1.2,
+      this.shadow = false,
+      this.minBox = false,
+      this.early = false,
+      this.stack = false,
+      this.sure = false,
+      this.fadeMs});
   final String name;
   final double x, y, w, h;
   final bool enabled;
@@ -41,11 +60,57 @@ class ReadingArea {
   /// Accent edge colour (#RRGGBB) or null.
   final String? accent;
 
+  // ---- Text look (all optional: null / the default keeps the look the TV picked before these existed) ----
+  /// Arabic font id, as on the TV and the Mac: '' (the app's), naskh, kufi, cairo, tajawal, amiri.
+  final String typeface;
+
+  /// Text colour #RRGGBB (null: readable on its box), and whether the game's keyword colours are kept.
+  final String? fg;
+  final bool keys;
+
+  /// Box colour #RRGGBB (null: the general plate colour), its opacity 0–1 (null: the general one), inner padding and
+  /// corner rounding in px at 1080p (null: from the text size).
+  final String? bg;
+  final double? opacity, pad, radius;
+
+  /// Text size in px at 1080p (null: [font] × the usual size). [matchGame]: as tall as the game's own text instead.
+  final double? sizePx;
+  final bool matchGame;
+  final bool bold;
+
+  /// Line spacing (1 = tight).
+  final double spacing;
+
+  /// Outline colour and thickness (px at 1080p) for text on the picture ('subtitle' and 'outline' looks); a soft shadow.
+  final String stroke;
+  final double strokeW;
+  final bool shadow;
+
+  // ---- How lines appear ----
+  /// The box is at least as big as the game's text, so the English never shows around it.
+  final bool minBox;
+
+  /// A plain box goes over the English as soon as it appears, before its translation is found.
+  final bool early;
+
+  /// Lines stack up from the bottom (a new one pushes the earlier ones up) instead of replacing them.
+  final bool stack;
+
+  /// Only sure matches: a line read loosely (a few letters off) shows nothing rather than a guess.
+  final bool sure;
+
+  /// Fade-in for this area in ms (null: the general one).
+  final int? fadeMs;
+
   /// Drawn by its own rules on the TV (not the general subtitle block).
   bool get designed => place != 'auto' || look != 'auto';
 
   ReadingArea copyWith({String? name, double? x, double? y, double? w, double? h, bool? enabled, String? place, double? tx, double? ty, double? tw, double? th,
-          String? valign, String? look, String? align, double? font, double? boxW, double? boxH, String? accent, bool clearAccent = false}) =>
+          String? valign, String? look, String? align, double? font, double? boxW, double? boxH, String? accent, bool clearAccent = false,
+          String? typeface, String? fg, bool clearFg = false, bool? keys, String? bg, bool clearBg = false, double? opacity, bool clearOpacity = false,
+          double? pad, bool clearPad = false, double? radius, bool clearRadius = false, double? sizePx, bool clearSizePx = false, bool? matchGame,
+          bool? bold, double? spacing, String? stroke, double? strokeW, bool? shadow, bool? minBox, bool? early, bool? stack, bool? sure,
+          int? fadeMs, bool clearFadeMs = false}) =>
       ReadingArea(name ?? this.name, x ?? this.x, y ?? this.y, w ?? this.w, h ?? this.h,
           enabled: enabled ?? this.enabled,
           place: place ?? this.place,
@@ -59,11 +124,42 @@ class ReadingArea {
           font: font ?? this.font,
           boxW: boxW ?? this.boxW,
           boxH: boxH ?? this.boxH,
-          accent: clearAccent ? null : (accent ?? this.accent));
+          accent: clearAccent ? null : (accent ?? this.accent),
+          typeface: typeface ?? this.typeface,
+          fg: clearFg ? null : (fg ?? this.fg),
+          keys: keys ?? this.keys,
+          bg: clearBg ? null : (bg ?? this.bg),
+          opacity: clearOpacity ? null : (opacity ?? this.opacity),
+          pad: clearPad ? null : (pad ?? this.pad),
+          radius: clearRadius ? null : (radius ?? this.radius),
+          sizePx: clearSizePx ? null : (sizePx ?? this.sizePx),
+          matchGame: matchGame ?? this.matchGame,
+          bold: bold ?? this.bold,
+          spacing: spacing ?? this.spacing,
+          stroke: stroke ?? this.stroke,
+          strokeW: strokeW ?? this.strokeW,
+          shadow: shadow ?? this.shadow,
+          minBox: minBox ?? this.minBox,
+          early: early ?? this.early,
+          stack: stack ?? this.stack,
+          sure: sure ?? this.sure,
+          fadeMs: clearFadeMs ? null : (fadeMs ?? this.fadeMs));
+
+  /// The same area (place and reading box kept) with every look and behaviour option back to its default.
+  ReadingArea resetLook() => ReadingArea(name, x, y, w, h, enabled: enabled, place: place, tx: tx, ty: ty, tw: tw, th: th, valign: valign);
+
+  /// The look options only (to send and save); defaults left out.
+  Map<String, dynamic> _look() => {
+        if (typeface.isNotEmpty) 'typeface': typeface, 'fg': ?fg, if (!keys) 'keys': false, 'bg': ?bg, 'opacity': ?opacity,
+        'pad': ?pad, 'radius': ?radius, 'size_px': ?sizePx, if (matchGame) 'match_game': true, if (!bold) 'bold': false,
+        if (spacing != 1.1) 'spacing': spacing, if (stroke != '#000000') 'stroke': stroke, if (strokeW != 1.2) 'stroke_w': strokeW,
+        if (shadow) 'shadow': true, if (minBox) 'min_box': true, if (early) 'early': true, if (stack) 'stack': true, 'fade_ms': ?fadeMs,
+      };
 
   Map<String, dynamic> toJson() => {
         'name': name, 'x': x, 'y': y, 'w': w, 'h': h, 'enabled': enabled, 'place': place, 'tx': tx, 'ty': ty, 'tw': tw, 'th': th,
         'valign': valign, 'look': look, 'align': align, 'font': font, 'box_w': boxW, 'box_h': boxH, 'accent': ?accent,
+        ..._look(), if (sure) 'sure': true,
       };
 
   /// The design as the TV reads it (`area` on a sub.show item).
@@ -73,6 +169,7 @@ class ReadingArea {
         'rx': x, 'ry': y, 'rw': w, 'rh': h,
         if (place == 'custom') ...{'tx': tx, 'ty': ty, 'tw': tw, 'th': th},
         'accent': ?accent,
+        ..._look(),
       };
 
   static ReadingArea fromJson(Map<String, dynamic> j) {
@@ -87,13 +184,34 @@ class ReadingArea {
         tw: f('tw', 0.8),
         th: f('th', 0.06),
         valign: o('valign', {'top', 'center', 'bottom'}, 'bottom'),
-        look: o('look', {'auto', 'subtitle', 'box', 'card'}, 'auto'),
+        look: o('look', {'auto', 'subtitle', 'outline', 'box', 'card'}, 'auto'),
         align: o('align', {'center', 'right', 'left'}, 'center'),
         font: g('font', 1, 0.4, 2.5),
         boxW: g('box_w', 1, 0.3, 2.5),
         boxH: g('box_h', 1, 0, 3),
-        accent: j['accent'] is String && RegExp(r'^#[0-9A-Fa-f]{6}$').hasMatch(j['accent'] as String) ? j['accent'] as String : null);
+        accent: hex(j['accent']),
+        typeface: o('typeface', {'', 'naskh', 'kufi', 'cairo', 'tajawal', 'amiri'}, ''),
+        fg: hex(j['fg']),
+        keys: j['keys'] as bool? ?? true,
+        bg: hex(j['bg']),
+        opacity: (j['opacity'] as num?)?.toDouble().clamp(0.0, 1.0),
+        pad: (j['pad'] as num?)?.toDouble().clamp(0.0, 40.0),
+        radius: (j['radius'] as num?)?.toDouble().clamp(0.0, 40.0),
+        sizePx: (j['size_px'] as num?)?.toDouble().clamp(12.0, 80.0),
+        matchGame: j['match_game'] as bool? ?? false,
+        bold: j['bold'] as bool? ?? true,
+        spacing: g('spacing', 1.1, 0.8, 2.2),
+        stroke: hex(j['stroke']) ?? '#000000',
+        strokeW: g('stroke_w', 1.2, 0, 6),
+        shadow: j['shadow'] as bool? ?? false,
+        minBox: j['min_box'] as bool? ?? false,
+        early: j['early'] as bool? ?? false,
+        stack: j['stack'] as bool? ?? false,
+        sure: j['sure'] as bool? ?? false,
+        fadeMs: (j['fade_ms'] as num?)?.toInt().clamp(0, 1500));
   }
+
+  static String? hex(Object? v) => v is String && RegExp(r'^#[0-9A-Fa-f]{6}$').hasMatch(v) ? v : null;
 
   /// Ready-made sets: just the subtitles, the whole picture, or subtitles plus the two kinds of game hints.
   static List<ReadingArea> preset(String kind, String Function(String) t) => switch (kind) {
@@ -113,7 +231,20 @@ class ReadingArea {
 }
 
 class DisplayPrefs {
-  const DisplayPrefs({this.display = 'over', this.plateColor = '#000000', this.history = 'off', this.readHold = true, this.fadeMs = 150, this.stableMs = 0, this.goneAfterMs = 1200, this.areas = const []});
+  const DisplayPrefs({this.display = 'over', this.plateColor = '#000000', this.history = 'off', this.readHold = true, this.fadeMs = 150, this.stableMs = 0, this.goneAfterMs = 1200, this.areas = const [],
+      this.pagesOff = const {}, this.streamHeight = 720, this.screenOff = true});
+
+  /// Game pages not translated: the groups a package labels its lines with — 'social' (phone chats and posts),
+  /// 'ui' (menus, map and other screens), 'items' (names of items, vehicles and places), 'help' (hints and help).
+  /// Dialogue and subtitles are always translated.
+  final Set<String> pagesOff;
+  static const pages = ['social', 'ui', 'items', 'help'];
+
+  /// The PS5 picture's height: 720 (lighter on Wi‑Fi) or 1080 (reads small text better).
+  final int streamHeight;
+
+  /// Keep reading the PS5 when the phone's screen turns off or another app is open (uses more battery).
+  final bool screenOff;
 
   /// Reading areas for the PS5 reader (empty: the usual subtitle band).
   final List<ReadingArea> areas;
@@ -142,7 +273,11 @@ class DisplayPrefs {
   /// Clear the TV after the English has been gone this long.
   final int goneAfterMs;
 
-  DisplayPrefs copyWith({String? display, String? plateColor, String? history, bool? readHold, int? fadeMs, int? stableMs, int? goneAfterMs, List<ReadingArea>? areas}) => DisplayPrefs(
+  DisplayPrefs copyWith({String? display, String? plateColor, String? history, bool? readHold, int? fadeMs, int? stableMs, int? goneAfterMs, List<ReadingArea>? areas,
+          Set<String>? pagesOff, int? streamHeight, bool? screenOff}) => DisplayPrefs(
+        pagesOff: pagesOff ?? this.pagesOff,
+        streamHeight: streamHeight ?? this.streamHeight,
+        screenOff: screenOff ?? this.screenOff,
         areas: areas ?? this.areas,
         plateColor: plateColor ?? this.plateColor,
         display: display ?? this.display,
@@ -154,7 +289,7 @@ class DisplayPrefs {
       );
 
   Map<String, dynamic> toJson() => {'display': display, 'plate_color': plateColor, 'history': history, 'read_hold': readHold, 'fade_ms': fadeMs, 'stable_ms': stableMs, 'gone_after_ms': goneAfterMs,
-        'areas': [for (final a in areas) a.toJson()]};
+        'areas': [for (final a in areas) a.toJson()], 'pages_off': pagesOff.toList(), 'stream_height': streamHeight, 'screen_off': screenOff};
 
   factory DisplayPrefs.fromJson(Map<String, dynamic> j) {
     int ms(String k, int def, int lo, int hi) => ((j[k] as num?)?.toInt() ?? def).clamp(lo, hi);
@@ -167,6 +302,9 @@ class DisplayPrefs {
       stableMs: ms('stable_ms', 0, 0, 1000),
       goneAfterMs: ms('gone_after_ms', 1200, 100, 3000),
       areas: [for (final a in (j['areas'] as List? ?? const [])) ReadingArea.fromJson(a as Map<String, dynamic>)],
+      pagesOff: {for (final p in (j['pages_off'] as List? ?? const [])) if (pages.contains(p)) p as String},
+      streamHeight: j['stream_height'] == 1080 ? 1080 : 720,
+      screenOff: j['screen_off'] as bool? ?? true,
     );
   }
 

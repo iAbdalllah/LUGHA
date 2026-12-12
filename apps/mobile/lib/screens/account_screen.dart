@@ -3,6 +3,7 @@ import 'package:lugha_engine/lugha_engine.dart';
 
 import '../l10n.dart';
 import '../state.dart';
+import 'devices_screen.dart';
 
 class AccountScreen extends StatelessWidget {
   const AccountScreen({super.key, required this.app});
@@ -22,8 +23,20 @@ class AccountScreen extends StatelessWidget {
           onSelectionChanged: (s) => app.setLanguage(s.first),
         ),
       ),
+      ListTile(
+        leading: Icon(app.light ? Icons.light_mode_outlined : Icons.dark_mode_outlined),
+        title: Text(L.t('Appearance')),
+        trailing: SegmentedButton<bool>(
+          segments: [ButtonSegment(value: false, label: Text(L.t('Dark'))), ButtonSegment(value: true, label: Text(L.t('Light')))],
+          selected: {app.light},
+          onSelectionChanged: (s) => app.setLight(s.first),
+        ),
+      ),
       if (app.lastSync != null) ListTile(leading: const Icon(Icons.sync), title: Text(L.t('Last sync')), subtitle: Text(TimeOfDay.fromDateTime(app.lastSync!).format(context))),
       ListTile(leading: const Icon(Icons.info_outline), title: Text('LUGHA ${AppState.appVersion}'), subtitle: Text('engine ${Engine.version()}')),
+      const SizedBox(height: 8),
+      // This account's devices (a slot can be freed here when the limit is reached).
+      DevicesList(app: app),
       const SizedBox(height: 16),
       OutlinedButton(onPressed: app.signOut, child: Text(L.t('Sign out'))),
     ]);

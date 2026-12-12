@@ -90,6 +90,7 @@ class LughaRemotePlayPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Ev
                         morning = Base64.decode(call.argument<String>("rpKey"), Base64.DEFAULT),
                         area = area,
                         fps = call.argument<Int>("fps") ?: 4,
+                        height = call.argument<Int>("height") ?: 720,
                         emit = ::emit,
                     ).also { it.start() }
                     result.success(null)
@@ -187,10 +188,11 @@ private class SessionHost(
     morning: ByteArray,
     @Volatile var area: List<FloatArray>,
     fps: Int,
+    height: Int,
     private val emit: (Map<String, Any?>) -> Unit,
 ) {
-    // 720p is plenty for subtitle text and keeps decoding and recognition light.
-    private val profile = ConnectVideoProfile.preset(VideoResolutionPreset.RES_720P, VideoFPSPreset.FPS_30, Codec.CODEC_H264)
+    // 720p is plenty for subtitle text and keeps decoding and recognition light; 1080p reads small text better.
+    private val profile = ConnectVideoProfile.preset(if (height == 1080) VideoResolutionPreset.RES_1080P else VideoResolutionPreset.RES_720P, VideoFPSPreset.FPS_30, Codec.CODEC_H264)
     private val session = Session(ConnectInfo(ps5, host, registKey, morning, profile), null, false)
     private val thread = HandlerThread("lugha-rp-frames").also { it.start() }
     private val handler = Handler(thread.looper)

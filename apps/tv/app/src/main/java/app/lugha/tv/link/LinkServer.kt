@@ -163,7 +163,7 @@ class LinkServer(private val scope: CoroutineScope, private val hub: LinkHub = L
                                 tx = (af("tx") ?: 0f).coerceIn(0f, 1f), ty = (af("ty") ?: 0f).coerceIn(0f, 1f),
                                 tw = (af("tw") ?: 0f).coerceIn(0f, 1f), th = (af("th") ?: 0f).coerceIn(0f, 1f),
                                 valign = astr("valign", setOf("top", "center", "bottom"), "bottom"),
-                                look = astr("look", setOf("auto", "subtitle", "box", "card"), "auto"),
+                                look = astr("look", setOf("auto", "subtitle", "outline", "box", "card"), "auto"),
                                 align = astr("align", setOf("center", "right", "left"), "center"),
                                 font = (af("font") ?: 1f).coerceIn(0.4f, 2.5f),
                                 boxW = (af("box_w") ?: 1f).coerceIn(0.3f, 2.5f),
@@ -171,6 +171,14 @@ class LinkServer(private val scope: CoroutineScope, private val hub: LinkHub = L
                                 accent = ac("accent"), bg = ac("bg"),
                                 rx = (af("rx") ?: 0f).coerceIn(0f, 1f), ry = (af("ry") ?: 0f).coerceIn(0f, 1f),
                                 rw = (af("rw") ?: 0f).coerceIn(0f, 1f), rh = (af("rh") ?: 0f).coerceIn(0f, 1f),
+                                typeface = astr("typeface", setOf("", "naskh", "kufi", "cairo", "tajawal", "amiri"), ""),
+                                fg = ac("fg"), keys = a["keys"]?.jsonPrimitive?.content != "false",
+                                opacity = af("opacity")?.coerceIn(0f, 1f), pad = af("pad")?.coerceIn(0f, 40f), radius = af("radius")?.coerceIn(0f, 40f),
+                                sizePx = af("size_px")?.coerceIn(12f, 80f), matchGame = a["match_game"]?.jsonPrimitive?.content == "true",
+                                bold = a["bold"]?.jsonPrimitive?.content != "false", spacing = (af("spacing") ?: 1.1f).coerceIn(0.8f, 2.2f),
+                                stroke = ac("stroke") ?: android.graphics.Color.BLACK, strokeW = (af("stroke_w") ?: 1.2f).coerceIn(0f, 6f),
+                                shadow = a["shadow"]?.jsonPrimitive?.content == "true", minBox = a["min_box"]?.jsonPrimitive?.content == "true",
+                                stack = a["stack"]?.jsonPrimitive?.content == "true", fadeMs = af("fade_ms")?.toInt()?.coerceIn(0, 1500),
                             )
                         }
                         SubItem(o["text"]?.jsonPrimitive?.content ?: return@mapNotNull null, o["speaker"]?.jsonPrimitive?.content?.takeIf { it != "null" },
@@ -179,7 +187,8 @@ class LinkServer(private val scope: CoroutineScope, private val hub: LinkHub = L
                             color("tone_fg"), f("tone_shade")?.coerceIn(0f, 0.8f), area,
                             o["kind"]?.jsonPrimitive?.content?.takeIf { it in setOf("subtitle", "objective", "box", "prompt", "message", "plain") },
                             o["solid"]?.jsonPrimitive?.content == "true", color("name_color"),
-                            o["marked"]?.jsonPrimitive?.content?.takeIf { it != "null" })
+                            o["marked"]?.jsonPrimitive?.content?.takeIf { it != "null" },
+                            cover = o["cover"]?.jsonPrimitive?.content == "true")
                     }.filter { it.w > 0f && it.h > 0f }
                     hub.show(Subtitle(m["sid"]?.jsonPrimitive?.long ?: 0, m["text"]?.jsonPrimitive?.content ?: "",
                         m["speaker"]?.jsonPrimitive?.content?.takeIf { it != "null" }, System.currentTimeMillis(), items,

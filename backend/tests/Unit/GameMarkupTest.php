@@ -69,5 +69,9 @@ class GameMarkupTest extends TestCase
         $this->assertSame('social', GameMarkup::screen('Pack=Core; Table=C1092; Group=Mạng xã hội | Core C1092; Hash'));
         $this->assertNull(GameMarkup::screen('Pack=Core; Table=S0849; Group=Thoại | Core S0849'));
         $this->assertNull(GameMarkup::screen(null));
+        $this->assertSame('ui', GameMarkup::screen('Pack=Core; Group=Giao diện | Core X'));
+        $this->assertSame('items', GameMarkup::screen('Pack=Core; Group=Vật phẩm | Core X'));
+        $this->assertSame('help', GameMarkup::screen('Pack=Core; Group=Hướng dẫn | Core X'));
+        $this->assertNull(GameMarkup::screen('Pack=Core; Group=Phụ đề hội thoại | Core X'));
     }
 }

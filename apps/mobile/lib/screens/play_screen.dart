@@ -11,6 +11,7 @@ import '../display.dart';
 import '../l10n.dart';
 import '../psn.dart';
 import '../state.dart';
+import 'area_look.dart';
 
 class PlayScreen extends StatefulWidget {
   const PlayScreen({super.key, required this.app});
@@ -123,8 +124,61 @@ class _PlayScreenState extends State<PlayScreen> {
         ],
       ]))),
       if (app.rpStatus.isNotEmpty && app.ps5 == null) Text(app.rpStatus, style: const TextStyle(color: Colors.orange)),
+      if (app.ps5 != null) ReadingSettings(app: app),
       if (app.ps5 != null) _AreasEditor(app: app),
     ]);
+  }
+}
+
+/// Which game pages are translated, the PS5 picture's quality, and reading with the screen off.
+class ReadingSettings extends StatelessWidget {
+  const ReadingSettings({super.key, required this.app});
+  final AppState app;
+
+  static const pageNames = {
+    'social': ('Phone chats and posts', 'Messages, new-message pop-ups and the social feed on the in-game phone.'),
+    'ui': ('Menus, map and screens', 'The pause menu, map, its lists and place boxes, and other game screens.'),
+    'items': ('Names of items and places', 'Weapons, vehicles, shops and other names.'),
+    'help': ('Hints and help', 'Button hints, help pages and tutorials.'),
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final d = app.display;
+    final t = Theme.of(context).textTheme;
+    return Card(child: Padding(padding: const EdgeInsets.all(16), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Text(L.t('Game pages'), style: t.titleMedium),
+      Text(L.t('Dialogue and subtitles are always translated. Turn off the pages you would rather read in English.'), style: t.bodySmall),
+      for (final p in DisplayPrefs.pages)
+        SwitchListTile(
+          key: Key('page-$p'),
+          contentPadding: EdgeInsets.zero,
+          title: Text(L.t(pageNames[p]!.$1)),
+          subtitle: Text(L.t(pageNames[p]!.$2)),
+          value: !d.pagesOff.contains(p),
+          onChanged: (on) => app.setDisplay(d.copyWith(pagesOff: on ? ({...d.pagesOff}..remove(p)) : {...d.pagesOff, p})),
+        ),
+      const Divider(),
+      Row(children: [
+        Expanded(child: Text(L.t('Stream quality'), style: t.titleMedium)),
+        SegmentedButton<int>(
+          segments: const [ButtonSegment(value: 720, label: Text('720p')), ButtonSegment(value: 1080, label: Text('1080p'))],
+          selected: {d.streamHeight},
+          onSelectionChanged: (v) => app.setDisplay(d.copyWith(streamHeight: v.first)),
+        ),
+      ]),
+      Text(L.t('1080p reads small text better; 720p suits a slower home Wi‑Fi. Applies the next time you start.'), style: t.bodySmall),
+      if (Platform.isIOS) ...[
+        const Divider(),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: Text(L.t('Keep translating with the screen off')),
+          subtitle: Text(L.t('Keeps reading the PS5 while the phone is locked or another app is open. Uses more battery: keep the phone on its charger.')),
+          value: d.screenOff,
+          onChanged: (v) => app.setDisplay(d.copyWith(screenOff: v)),
+        ),
+      ],
+    ])));
   }
 }
 
@@ -239,9 +293,11 @@ class _PictureAreasState extends State<_PictureAreas> {
 
 /// One area's design: where its Arabic goes, its look and the size of its box (same options as the Mac and PC).
 class _AreaDesign extends StatelessWidget {
-  const _AreaDesign({required this.area, required this.onChanged});
+  const _AreaDesign({required this.area, required this.onChanged, this.plate = '#000000', this.plateOpacity = 0.75});
   final ReadingArea area;
   final ValueChanged<ReadingArea> onChanged;
+  final String plate;
+  final double plateOpacity;
 
   @override
   Widget build(BuildContext context) {
@@ -288,7 +344,7 @@ class _AreaDesign extends StatelessWidget {
           ]),
           pick('Text in the area', a.valign, [('top', 'Top'), ('center', 'Middle'), ('bottom', 'Bottom')], (v) => a.copyWith(valign: v)),
         ],
-        pick('Look', a.look, [('auto', 'Automatic'), ('subtitle', 'Text on the picture'), ('box', 'Box'), ('card', 'Game-style card')], (v) => a.copyWith(look: v)),
+        pick('Look', a.look, [('auto', 'Automatic'), ('subtitle', 'Text on the picture'), ('outline', 'Outlined, like the game'), ('box', 'Box'), ('card', 'Game-style card')], (v) => a.copyWith(look: v)),
         pick('Alignment', a.align, [('right', 'Right'), ('center', 'Centre'), ('left', 'Left')], (v) => a.copyWith(align: v)),
         slide('Text size', a.font, 0.5, 2, (v) => a.copyWith(font: v)),
         slide('Box width', a.boxW, 0.3, 2, (v) => a.copyWith(boxW: v)),
@@ -312,6 +368,7 @@ class _AreaDesign extends StatelessWidget {
               ),
             ),
         ]),
+        AreaLook(area: a, onChanged: onChanged, plate: plate, plateOpacity: plateOpacity),
       ]),
     );
   }
@@ -371,7 +428,7 @@ class _AreasEditor extends StatelessWidget {
           for (final (i, a) in areas.indexed)
             ExpansionTile(
               title: Text('${L.t('Design')}: ${a.name}', style: t.bodyMedium),
-              children: [_AreaDesign(area: a, onChanged: (b) => save([for (final (j, x) in areas.indexed) j == i ? b : x]))],
+              children: [_AreaDesign(area: a, plate: app.display.plateColor, plateOpacity: app.tvBgOpacity, onChanged: (b) => save([for (final (j, x) in areas.indexed) j == i ? b : x]))],
             ),
           Wrap(spacing: 8, children: [
             TextButton.icon(

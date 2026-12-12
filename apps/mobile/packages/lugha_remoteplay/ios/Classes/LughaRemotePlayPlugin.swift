@@ -138,7 +138,7 @@ public class LughaRemotePlayPlugin: NSObject, FlutterPlugin, FlutterStreamHandle
                 return result(FlutterError(code: "args", message: "registration missing", details: nil))
             }
             session?.stop()
-            let s = RemoteSession(plugin: self, areas: Self.areas(a), fps: max(1, (a["fps"] as? Int) ?? 4))
+            let s = RemoteSession(plugin: self, areas: Self.areas(a), fps: max(1, (a["fps"] as? Int) ?? 4), height: (a["height"] as? Int) == 1080 ? 1080 : 720)
             guard s.start(host: host, ps5: a["ps5"] as? Bool ?? true, key: key, rpKey: rpKey) else {
                 let why = remotePlayLog()
                 return result(FlutterError(code: "start", message: "could not open Remote Play (\(host))" + (why.isEmpty ? "" : "\n" + why), details: nil))
@@ -205,10 +205,13 @@ final class RemoteSession {
     private var lastRead: CVPixelBuffer?
     private var reading = false
 
-    init(plugin: LughaRemotePlayPlugin, areas: [ReadArea], fps: Int) {
+    private let height: UInt32
+
+    init(plugin: LughaRemotePlayPlugin, areas: [ReadArea], fps: Int, height: UInt32 = 720) {
         self.plugin = plugin
         self.areas = areas
         self.fps = fps
+        self.height = height
     }
 
     func start(host: String, ps5: Bool, key: String, rpKey: String) -> Bool {
@@ -220,7 +223,7 @@ final class RemoteSession {
             if let h = self?.handle { rpx_request_keyframe(h) }
         }
         let ctx = Unmanaged.passUnretained(self).toOpaque()
-        handle = rpx_start(host, ps5, key, rpKey, 720, { ctx, data, size in
+        handle = rpx_start(host, ps5, key, rpKey, height, { ctx, data, size in
             guard let ctx, let data else { return }
             let me = Unmanaged<RemoteSession>.fromOpaque(ctx).takeUnretainedValue()
             me.decoder?.decode(UnsafeBufferPointer(start: data, count: size))
