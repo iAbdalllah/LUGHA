@@ -88,7 +88,10 @@ class LinkService : Service() {
         val lp = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+            // Not FLAG_NOT_TOUCHABLE: Android 12+ shows touch-through overlays of other apps at most 80 % opaque, which
+            // lets the English show through the Arabic. A TV has no touch screen; the remote's keys still go to the game
+            // (FLAG_NOT_FOCUSABLE).
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT,
         ).apply {

@@ -83,7 +83,9 @@ class OverlayRenderer(private val context: Context, private val layer: FrameLayo
             else -> listOf(SubItem(sub.text, sub.speaker, (1f - style.maxWidth) / 2f, style.positionY - 0.025f, style.maxWidth, 0.05f, 1, marked = sub.marked))
         }
         // Plain boxes over English that has no translation yet: drawn as they are, never held or kept in the history.
-        val (covers, items) = sent.partition { it.cover }
+        val (covers, rest0) = sent.partition { it.cover }
+        // A game page's lines (map, menus, Wasted…): each in place of its English, never held or kept in the history.
+        val (pageLines, items) = rest0.partition { it.kind == "page" }
         if (sub?.sid != lastSid || force) {
             if (sub?.sid != lastSid) {
                 hold.update(items, now)
@@ -274,6 +276,8 @@ class OverlayRenderer(private val context: Context, private val layer: FrameLayo
                 }
             }
         }
+        // A game page: each line's Arabic on a plate in the game's colours, over its English.
+        if (style.display != "history") pageLines.forEachIndexed { n, i -> pagePiece(i, n, style, sw, sh).let { (k, v, r) -> fixedOwn += Piece(k, v, r, 1f, 120) } }
         // Boxes over English with no translation yet (areas set to "box straight away"): just the plate, on the English.
         if (style.display != "history") covers.forEachIndexed { n, i ->
             val a = i.area
@@ -443,6 +447,55 @@ class OverlayRenderer(private val context: Context, private val layer: FrameLayo
         }
         val r = Rect(left.toInt().coerceIn(0, (sw - w).coerceAtLeast(0)), top.toInt().coerceIn(0, (sh - h).coerceAtLeast(0)), w, h)
         return Triple(key, v, r)
+    }
+
+    /** A page line: as tall as its English, over it, aligned with the side of the screen it sits on. The big word of
+     *  Wasted / Mission failed in its title font, larger, with no plate. */
+    private fun pagePiece(i: SubItem, n: Int, style: OverlayStyle, sw: Int, sh: Int): Triple<String, View, Rect> {
+        val key = "p:$n:${i.text}"
+        val v = (views[key] as? TextView) ?: TextView(context)
+        val title = i.role == "title"
+        val eh = i.h * sh; val ew = i.w * sw; val ex = i.x * sw; val ey = i.y * sh
+        val px = (eh * (if (title) 0.95f else 0.92f) * style.fontScale).coerceIn(12f, sh * 0.16f)
+        val bg = i.bg ?: Color.rgb(24, 24, 32)
+        v.apply {
+            typeface = typeface(i.font ?: style.font)
+            textDirection = View.TEXT_DIRECTION_RTL
+            includeFontPadding = false
+            setLineSpacing(0f, 1.0f)
+            text = KeywordColours.spans(i.text, i.marked)
+            setTextSize(TypedValue.COMPLEX_UNIT_PX, px)
+            maxLines = 2
+            setTextColor(if (title) (i.fg ?: Color.WHITE) else readable(i.fg, bg))
+            // Opaque: the Arabic replaces the English. On a plate the game drew, its colour; on the picture, darker
+            // (the big word of Wasted keeps the game's colour for its letters, on a dark band).
+            background = GradientDrawable().apply {
+                setColor(when {
+                    title -> Color.rgb(Color.red(bg) / 3, Color.green(bg) / 3, Color.blue(bg) / 3)
+                    i.solid -> Color.rgb(Color.red(bg), Color.green(bg), Color.blue(bg))
+                    else -> Color.rgb(Color.red(bg) * 2 / 3, Color.green(bg) * 2 / 3, Color.blue(bg) * 2 / 3)
+                })
+                cornerRadius = px * 0.1f
+            }
+            setShadowLayer(0f, 0f, 0f, 0)
+            setPadding((px * 0.3f).toInt(), (px * 0.08f).toInt(), (px * 0.3f).toInt(), (px * 0.08f).toInt())
+            gravity = if (title) Gravity.CENTER else Gravity.START or Gravity.CENTER_VERTICAL
+        }
+        val maxW = (ew * 1.8f).coerceAtLeast(px * 9f).coerceAtLeast(sw * 0.12f).coerceAtMost(sw * 0.9f).toInt()
+        // At least the English's size, so none of it shows around the Arabic.
+        v.minWidth = (ew + px * 0.6f).toInt().coerceAtMost(maxW)
+        v.minHeight = (eh * 1.15f).toInt()
+        v.maxWidth = maxW
+        v.measure(View.MeasureSpec.makeMeasureSpec(maxW, View.MeasureSpec.AT_MOST), View.MeasureSpec.UNSPECIFIED)
+        val w = v.measuredWidth; val h = v.measuredHeight
+        val cx = ex + ew / 2f
+        val left = when {
+            title || (cx > sw * 0.4f && cx < sw * 0.6f) -> cx - w / 2f
+            cx >= sw * 0.6f -> ex + ew + px * 0.3f - w // right side: keep the right edge
+            else -> ex - px * 0.3f
+        }
+        val top = ey + eh / 2f - h / 2f
+        return Triple(key, v, Rect(left.toInt().coerceIn(0, (sw - w).coerceAtLeast(0)), top.toInt().coerceIn(0, (sh - h).coerceAtLeast(0)), w, h))
     }
 
     /** The objective frame: a thin gradient border (pink → orange → blue) around a dark fill. */

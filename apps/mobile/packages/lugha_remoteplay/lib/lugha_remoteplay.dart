@@ -95,6 +95,15 @@ class RpText extends RpEvent {
   final List<List<int>> tones;
 }
 
+/// All the text on screen (read about once a second), for telling game pages apart: lines top to bottom with their
+/// boxes (fractions of the frame) and, on iPhone, colours like [RpText.tones].
+class RpScreen extends RpEvent {
+  RpScreen(this.lines, {this.boxes = const [], this.tones = const []});
+  final List<String> lines;
+  final List<List<double>> boxes;
+  final List<List<int>> tones;
+}
+
 /// The PS5 asked for its login passcode (the account has one set): call [RemotePlay.setLoginPin].
 class RpPinRequest extends RpEvent {
   RpPinRequest(this.incorrect);
@@ -128,6 +137,9 @@ class RemotePlay {
           'connected' => RpConnected(),
           'text' => RpText((m['lines'] as List).cast<String>(),
               areas: [for (final a in (m['areas'] as List?) ?? const []) (a as num).toInt()],
+              boxes: [for (final b in (m['boxes'] as List?) ?? const []) [for (final v in b as List) (v as num).toDouble()]],
+              tones: [for (final t in (m['tones'] as List?) ?? const []) [for (final v in t as List) (v as num).toInt()]]),
+          'screen' => RpScreen((m['lines'] as List).cast<String>(),
               boxes: [for (final b in (m['boxes'] as List?) ?? const []) [for (final v in b as List) (v as num).toDouble()]],
               tones: [for (final t in (m['tones'] as List?) ?? const []) [for (final v in t as List) (v as num).toInt()]]),
           'pin' => RpPinRequest(m['incorrect'] == true),

@@ -202,6 +202,9 @@ private class SessionHost(
     @Volatile private var busy = false
     @Volatile private var lastRun = 0L
     private var lastLines: List<String> = emptyList()
+    // The whole-screen text (ML Kit reads it all anyway), sent about once a second for telling game pages apart.
+    private var lastScan: List<String> = emptyList()
+    private var lastScanAt = 0L
 
     fun start() {
         session.eventCallback = { e ->
@@ -244,6 +247,17 @@ private class SessionHost(
                         if (n < 0 || t.isEmpty()) null else Triple(t, n, b)
                     }
                     .sortedBy { it.third.top }
+                if (now - lastScanAt >= 900) {
+                    lastScanAt = now
+                    val all = text.textBlocks.flatMap { it.lines }.mapNotNull { l -> l.boundingBox?.let { b -> l.text.trim().takeIf { it.isNotEmpty() }?.let { it to b } } }
+                        .sortedBy { it.second.top }
+                    val sl = all.map { it.first }
+                    if (sl != lastScan) {
+                        lastScan = sl
+                        emit(mapOf("type" to "screen", "lines" to sl,
+                            "boxes" to all.map { (_, b) -> listOf(b.left / w.toDouble(), b.top / h.toDouble(), b.width() / w.toDouble(), b.height() / h.toDouble()) }))
+                    }
+                }
                 val lines = found.map { it.first }
                 if (lines != lastLines) {
                     lastLines = lines

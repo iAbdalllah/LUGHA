@@ -185,10 +185,12 @@ class LinkServer(private val scope: CoroutineScope, private val hub: LinkHub = L
                             f("x") ?: return@mapNotNull null, f("y") ?: return@mapNotNull null, f("w") ?: 0f, f("h") ?: 0f,
                             o["lines"]?.jsonPrimitive?.content?.toIntOrNull() ?: 1, color("bg"), color("fg"),
                             color("tone_fg"), f("tone_shade")?.coerceIn(0f, 0.8f), area,
-                            o["kind"]?.jsonPrimitive?.content?.takeIf { it in setOf("subtitle", "objective", "box", "prompt", "message", "plain") },
+                            o["kind"]?.jsonPrimitive?.content?.takeIf { it in setOf("subtitle", "objective", "box", "prompt", "message", "plain", "page") },
                             o["solid"]?.jsonPrimitive?.content == "true", color("name_color"),
                             o["marked"]?.jsonPrimitive?.content?.takeIf { it != "null" },
-                            cover = o["cover"]?.jsonPrimitive?.content == "true")
+                            cover = o["cover"]?.jsonPrimitive?.content == "true",
+                            font = o["font"]?.jsonPrimitive?.content?.takeIf { it in setOf("naskh", "kufi", "cairo", "tajawal", "amiri") },
+                            role = o["role"]?.jsonPrimitive?.content?.takeIf { it == "title" })
                     }.filter { it.w > 0f && it.h > 0f }
                     hub.show(Subtitle(m["sid"]?.jsonPrimitive?.long ?: 0, m["text"]?.jsonPrimitive?.content ?: "",
                         m["speaker"]?.jsonPrimitive?.content?.takeIf { it != "null" }, System.currentTimeMillis(), items,

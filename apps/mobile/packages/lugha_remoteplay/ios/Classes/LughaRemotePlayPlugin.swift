@@ -205,6 +205,14 @@ final class RemoteSession {
     private var lastRead: CVPixelBuffer?
     private var reading = false
 
+    // The whole-screen read that tells game pages apart (map, menus, Wasted…): about once a second on its own queue,
+    // so the reading areas keep their pace.
+    private let scanQueue = DispatchQueue(label: "app.lugha.remoteplay.scan", qos: .utility)
+    private var scanTimer: DispatchSourceTimer?
+    private var scanning = false
+    private var lastScan: [String] = []
+    private var lastScanned: CVPixelBuffer?
+
     private let height: UInt32
 
     init(plugin: LughaRemotePlayPlugin, areas: [ReadArea], fps: Int, height: UInt32 = 720) {
@@ -246,6 +254,11 @@ final class RemoteSession {
         t.setEventHandler { [weak self] in self?.read() }
         t.resume()
         timer = t
+        let st = DispatchSource.makeTimerSource(queue: scanQueue)
+        st.schedule(deadline: .now() + 1.5, repeating: 0.9)
+        st.setEventHandler { [weak self] in self?.scan() }
+        st.resume()
+        scanTimer = st
         return true
     }
 
@@ -256,6 +269,8 @@ final class RemoteSession {
     func stop() {
         timer?.cancel()
         timer = nil
+        scanTimer?.cancel()
+        scanTimer = nil
         if let h = handle { rpx_stop(h) } // joins chiaki's threads: no callback after this
         handle = nil
         decoder = nil
@@ -329,6 +344,35 @@ final class RemoteSession {
                           "boxes": found.map { [Double($0.box.minX), Double($0.box.minY), Double($0.box.width), Double($0.box.height)] },
                           "tones": found.map(\.tone)])
         }
+    }
+
+    /// All the text on screen with its boxes and colours, for telling game pages apart and translating them; sent
+    /// only when it changes.
+    private func scan() {
+        guard !scanning, let frame = newest(), frame !== lastScanned else { return }
+        scanning = true
+        defer { scanning = false }
+        lastScanned = frame
+        let req = VNRecognizeTextRequest()
+        req.recognitionLevel = .accurate
+        req.usesLanguageCorrection = false
+        req.recognitionLanguages = ["en-US"]
+        req.minimumTextHeight = 0.012
+        try? VNImageRequestHandler(cvPixelBuffer: frame, options: [:]).perform([req])
+        let pixels = Pixels(frame)
+        var found: [(text: String, box: CGRect)] = []
+        for o in req.results ?? [] {
+            guard let c = o.topCandidates(1).first, !c.string.trimmingCharacters(in: .whitespaces).isEmpty else { continue }
+            let r = o.boundingBox
+            found.append((c.string, CGRect(x: r.minX, y: 1 - r.maxY, width: r.width, height: r.height)))
+        }
+        found.sort { $0.box.minY < $1.box.minY }
+        let lines = found.map(\.text)
+        if lines == lastScan { return }
+        lastScan = lines
+        plugin?.emit(["type": "screen", "lines": lines,
+                      "boxes": found.map { [Double($0.box.minX), Double($0.box.minY), Double($0.box.width), Double($0.box.height)] },
+                      "tones": found.map { pixels?.tone($0.box) ?? [-1, -1, 0] }])
     }
 
     func snapshotPNG() -> Data? {

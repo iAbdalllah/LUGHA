@@ -12,6 +12,7 @@ import 'package:path_provider/path_provider.dart';
 
 import 'api.dart';
 import 'display.dart';
+import 'game_pages.dart';
 import 'game_style.dart';
 import 'matching.dart';
 import 'l10n.dart';
@@ -475,6 +476,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   Future<void> stopRemotePlay() async {
     if (!rpRunning && _rpSub == null) return;
     await RemotePlay.stop();
+    pages.reset();
     await _rpSub?.cancel();
     _rpSub = null;
     rpRunning = false;
@@ -498,7 +500,9 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
         tv?.clear();
       case RpText(:final lines):
         _rpLast = e;
-        _onSubtitleText(lines);
+        if (pages.page == null) _onSubtitleText(lines);
+      case RpScreen():
+        _onScreen(e);
     }
     notifyListeners();
   }
@@ -511,7 +515,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       _rpHide ??= Timer(Duration(milliseconds: display.goneAfterMs), () {
         _rpHide = null;
         rpLastSource = null;
-        tv?.clear();
+        if (pages.page == null) tv?.clear();
       });
       return;
     }
@@ -520,6 +524,38 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     if (text == rpLastSource) return;
     _gate.hold = Duration(milliseconds: display.stableMs);
     _gate.feed(lines);
+  }
+
+  /// The game page open now (map, menus, Wasted…), from the whole-screen read; null during play.
+  final pages = PageTracker();
+  String _pageShown = '';
+
+  /// A whole-screen read: notes which page is open; while one is, the reading areas stay quiet and the page's text is
+  /// translated in place (unless the player switched that page off).
+  void _onScreen(RpScreen e) {
+    final s = ScreenText(e.lines, e.boxes, e.tones);
+    if (pages.feed(s)) {
+      _gate.cancel();
+      _rpHide?.cancel();
+      _rpHide = null;
+      rpLastSource = null;
+      _pageShown = '';
+      tv?.clear();
+    }
+    final p = pages.page;
+    if (p == null || display.screensOff.contains(p)) return;
+    final items = pageItems(s, p, (q) {
+      final f = findLine(q, (t) => engine?.lookup(t));
+      return f == null ? null : (text: _shown(f), marked: _markedOrNull([f]));
+    }, off: display.screensOff, titleFont: display.titleFont, bodyFont: display.bodyFont);
+    final key = items.map((i) => '${i['text']}@${i['x']},${i['y']}').join('|');
+    if (key == _pageShown) return;
+    _pageShown = key;
+    if (items.isEmpty) {
+      tv?.clear();
+      return;
+    }
+    tv?.showItems(items.map((i) => i['text']).join('\n'), items);
   }
 
   /// The last recognized frame (lines with their areas and boxes), for sending each area's line to the TV.

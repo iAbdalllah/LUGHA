@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:lugha_remoteplay/lugha_remoteplay.dart';
 
 import '../display.dart';
+import '../game_pages.dart';
 import '../l10n.dart';
 import '../psn.dart';
 import '../state.dart';
@@ -135,6 +136,8 @@ class ReadingSettings extends StatelessWidget {
   const ReadingSettings({super.key, required this.app});
   final AppState app;
 
+  static const fontNames = {'naskh': 'Naskh', 'kufi': 'Kufi', 'cairo': 'Cairo', 'tajawal': 'Tajawal', 'amiri': 'Amiri'};
+
   static const pageNames = {
     'social': ('Phone chats and posts', 'Messages, new-message pop-ups and the social feed on the in-game phone.'),
     'ui': ('Menus, map and screens', 'The pause menu, map, its lists and place boxes, and other game screens.'),
@@ -148,7 +151,37 @@ class ReadingSettings extends StatelessWidget {
     final t = Theme.of(context).textTheme;
     return Card(child: Padding(padding: const EdgeInsets.all(16), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Text(L.t('Game pages'), style: t.titleMedium),
-      Text(L.t('Dialogue and subtitles are always translated. Turn off the pages you would rather read in English.'), style: t.bodySmall),
+      Text(L.t('LUGHA knows these screens when they open and translates their text in place. Dialogue and subtitles are always translated.'), style: t.bodySmall),
+      if (app.rpRunning && app.pages.page != null)
+        Padding(padding: const EdgeInsets.only(top: 6), child: Text('${L.t('Open now')}: ${L.t(gamePages.firstWhere((g) => g.id == app.pages.page).title)}',
+            style: t.bodySmall?.copyWith(color: Theme.of(context).colorScheme.primary))),
+      for (final g in gamePages)
+        SwitchListTile(
+          key: Key('screen-${g.id}'),
+          contentPadding: EdgeInsets.zero,
+          title: Text(L.t(g.title)),
+          subtitle: Text(L.t(g.note)),
+          value: !d.screensOff.contains(g.id),
+          onChanged: (on) => app.setDisplay(d.copyWith(screensOff: on ? ({...d.screensOff}..remove(g.id)) : {...d.screensOff, g.id})),
+        ),
+      const SizedBox(height: 8),
+      Text(L.t('Fonts for the big screens'), style: t.titleSmall),
+      Text(L.t('Wasted, Busted and Mission failed: the big word, and the reason and buttons under it.'), style: t.bodySmall),
+      for (final (label, value, set) in [
+        (L.t('Title font'), d.titleFont, (String f) => d.copyWith(titleFont: f)),
+        (L.t('Reason and buttons font'), d.bodyFont, (String f) => d.copyWith(bodyFont: f)),
+      ])
+        Row(children: [
+          Expanded(child: Text(label)),
+          DropdownButton<String>(
+            value: value,
+            items: [for (final f in DisplayPrefs.fonts) DropdownMenuItem(value: f, child: Text('${fontNames[f]} — نص عربي', style: TextStyle(fontFamily: f)))],
+            onChanged: (f) => f == null ? null : app.setDisplay(set(f)),
+          ),
+        ]),
+      const Divider(),
+      Text(L.t('Kinds of text in your reading areas'), style: t.titleMedium),
+      Text(L.t('During play, by what the line is. Turn off what you would rather read in English.'), style: t.bodySmall),
       for (final p in DisplayPrefs.pages)
         SwitchListTile(
           key: Key('page-$p'),
@@ -161,10 +194,13 @@ class ReadingSettings extends StatelessWidget {
       Align(
         alignment: AlignmentDirectional.centerStart,
         child: OutlinedButton(
-          onPressed: d.pagesOff.length == DisplayPrefs.pages.length ? null : () => app.setDisplay(d.copyWith(pagesOff: DisplayPrefs.pages.toSet())),
+          onPressed: d.pagesOff.length == DisplayPrefs.pages.length && d.screensOff.containsAll(gamePages.map((g) => g.id))
+              ? null
+              : () => app.setDisplay(d.copyWith(pagesOff: DisplayPrefs.pages.toSet(), screensOff: gamePages.map((g) => g.id).toSet())),
           child: Text(L.t('Dialogue only')),
         ),
       ),
+      Text(L.t('Turns off every page and kind of text above: only dialogue and subtitles are translated.'), style: t.bodySmall),
       const Divider(),
       Row(children: [
         Expanded(child: Text(L.t('Stream quality'), style: t.titleMedium)),

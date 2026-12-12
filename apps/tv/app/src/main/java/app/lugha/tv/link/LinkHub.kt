@@ -35,6 +35,9 @@ data class SubItem(
     val marked: String? = null,
     /** No text: a plain box over the English, which has no translation (yet), when its area asks for one. */
     val cover: Boolean = false,
+    /** A game page's line (kind "page"): its font ("kufi", "tajawal"…; null: the general one) and role ("title": the big word). */
+    val font: String? = null,
+    val role: String? = null,
 )
 
 /**

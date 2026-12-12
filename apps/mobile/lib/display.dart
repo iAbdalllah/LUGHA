@@ -232,13 +232,24 @@ class ReadingArea {
 
 class DisplayPrefs {
   const DisplayPrefs({this.display = 'over', this.plateColor = '#000000', this.history = 'off', this.readHold = true, this.fadeMs = 150, this.stableMs = 0, this.goneAfterMs = 1200, this.areas = const [],
-      this.pagesOff = const {}, this.streamHeight = 720, this.screenOff = true});
+      this.pagesOff = const {}, this.streamHeight = 720, this.screenOff = true, this.screensOff = const {}, this.titleFont = 'kufi', this.bodyFont = 'tajawal'});
+
+  /// Game screens left alone (ids from game_pages.dart: 'map', 'brief', 'wasted', … and the parts 'tabs', 'buttons').
+  /// The rest are translated in place while open.
+  final Set<String> screensOff;
+
+  /// Fonts for the big screens (Wasted, Busted, Mission failed): the big word, and the reason and buttons under it.
+  final String titleFont;
+  final String bodyFont;
 
   /// Game pages not translated: the groups a package labels its lines with — 'social' (phone chats and posts),
   /// 'ui' (menus, map and other screens), 'items' (names of items, vehicles and places), 'help' (hints and help).
   /// Dialogue and subtitles are always translated.
   final Set<String> pagesOff;
   static const pages = ['social', 'ui', 'items', 'help'];
+
+  /// The TV's Arabic fonts.
+  static const fonts = ['naskh', 'kufi', 'cairo', 'tajawal', 'amiri'];
 
   /// The PS5 picture's height: 720 (lighter on Wi‑Fi) or 1080 (reads small text better).
   final int streamHeight;
@@ -274,7 +285,10 @@ class DisplayPrefs {
   final int goneAfterMs;
 
   DisplayPrefs copyWith({String? display, String? plateColor, String? history, bool? readHold, int? fadeMs, int? stableMs, int? goneAfterMs, List<ReadingArea>? areas,
-          Set<String>? pagesOff, int? streamHeight, bool? screenOff}) => DisplayPrefs(
+          Set<String>? pagesOff, int? streamHeight, bool? screenOff, Set<String>? screensOff, String? titleFont, String? bodyFont}) => DisplayPrefs(
+        screensOff: screensOff ?? this.screensOff,
+        titleFont: titleFont ?? this.titleFont,
+        bodyFont: bodyFont ?? this.bodyFont,
         pagesOff: pagesOff ?? this.pagesOff,
         streamHeight: streamHeight ?? this.streamHeight,
         screenOff: screenOff ?? this.screenOff,
@@ -289,7 +303,8 @@ class DisplayPrefs {
       );
 
   Map<String, dynamic> toJson() => {'display': display, 'plate_color': plateColor, 'history': history, 'read_hold': readHold, 'fade_ms': fadeMs, 'stable_ms': stableMs, 'gone_after_ms': goneAfterMs,
-        'areas': [for (final a in areas) a.toJson()], 'pages_off': pagesOff.toList(), 'stream_height': streamHeight, 'screen_off': screenOff};
+        'areas': [for (final a in areas) a.toJson()], 'pages_off': pagesOff.toList(), 'stream_height': streamHeight, 'screen_off': screenOff,
+        'screens_off': screensOff.toList(), 'title_font': titleFont, 'body_font': bodyFont};
 
   factory DisplayPrefs.fromJson(Map<String, dynamic> j) {
     int ms(String k, int def, int lo, int hi) => ((j[k] as num?)?.toInt() ?? def).clamp(lo, hi);
@@ -305,6 +320,9 @@ class DisplayPrefs {
       pagesOff: {for (final p in (j['pages_off'] as List? ?? const [])) if (pages.contains(p)) p as String},
       streamHeight: j['stream_height'] == 1080 ? 1080 : 720,
       screenOff: j['screen_off'] as bool? ?? true,
+      screensOff: {for (final p in (j['screens_off'] as List? ?? const [])) if (p is String) p},
+      titleFont: fonts.contains(j['title_font']) ? j['title_font'] as String : 'kufi',
+      bodyFont: fonts.contains(j['body_font']) ? j['body_font'] as String : 'tajawal',
     );
   }
 
