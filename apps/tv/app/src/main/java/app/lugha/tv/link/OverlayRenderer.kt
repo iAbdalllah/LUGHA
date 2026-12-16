@@ -11,6 +11,7 @@ import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.style.ForegroundColorSpan
 import android.text.style.RelativeSizeSpan
+import android.util.Log
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
@@ -18,10 +19,15 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import app.lugha.tv.R
+import app.lugha.tv.ui.GameSteady
 import app.lugha.tv.ui.History
 import app.lugha.tv.ui.ReadingHold
 import app.lugha.tv.ui.Rect
 import app.lugha.tv.ui.arrange
+import app.lugha.tv.ui.gameKind
+import app.lugha.tv.ui.inSubtitleBand
+import app.lugha.tv.ui.stackUp
+import app.lugha.tv.ui.subtitleBottom
 import app.lugha.tv.ui.scene
 
 /**
@@ -35,6 +41,7 @@ import app.lugha.tv.ui.scene
 class OverlayRenderer(private val context: Context, private val layer: FrameLayout) {
     private val main = Handler(Looper.getMainLooper())
     private val hold = ReadingHold()
+    private val steady = GameSteady()
     private val history = History()
     private var lastSid: Long? = null
     private var lastState: HubState? = null
@@ -58,6 +65,7 @@ class OverlayRenderer(private val context: Context, private val layer: FrameLayo
         layer.removeAllViews()
         views.clear()
         hold.clear()
+        steady.clear()
         stacks.clear()
         history.clear()
         slots.clear()
@@ -85,10 +93,15 @@ class OverlayRenderer(private val context: Context, private val layer: FrameLayo
         // Plain boxes over English that has no translation yet: drawn as they are, never held or kept in the history.
         val (covers, rest0) = sent.partition { it.cover }
         // A game page's lines (map, menus, Wasted…): each in place of its English, never held or kept in the history.
-        val (pageLines, items) = rest0.partition { it.kind == "page" }
+        val (page0, items0) = rest0.partition { it.kind == "page" }
+        val game = style.display == "game"
+        // What has no Arabic in it (a button's letter, a weapon's code) is left to the game's own text.
+        val pageLines = page0.filterNot { it.text.none { c -> c in '\u0621'..'\u064A' } }
+        val items = if (game) steady.update(items0, now) else items0
         if (sub?.sid != lastSid || force) {
             if (sub?.sid != lastSid) {
                 hold.update(items, now)
+                if (game) hold.forget(steady.dropped)
                 history.add(items, now)
             }
             lastSid = sub?.sid
@@ -96,7 +109,6 @@ class OverlayRenderer(private val context: Context, private val layer: FrameLayo
         val shownAll = if (style.readHold) hold.visible(now) else items.map { it to false }
         // Lines from reading areas the player designed go by their area's rules; the rest by the general ones.
         // History only: the dialogue goes to the side panel, but instruction areas (bottom hints, top-left box) still show.
-        val game = style.display == "game"
         val (own, shown) = when {
             style.display == "history" -> shownAll.filter { it.first.area?.instructions == true } to emptyList()
             game -> emptyList<Pair<SubItem, Boolean>>() to emptyList()
@@ -243,10 +255,22 @@ class OverlayRenderer(private val context: Context, private val layer: FrameLayo
         // Game style: every piece in the look of the game text it translates, beside its English (which stays).
         if (game) {
             val (messages, rest) = shownAll.partition { it.first.kind == "message" }
-            for ((i, old) in rest) {
+            val (talk, other) = rest.partition { it.first.kind in setOf("subtitle", "objective", "plain") }
+            // Spoken lines and objectives never cover each other: the newest keeps its place (the lowest English row
+            // first), the rest move up above it, an earlier line kept for reading on top.
+            val stack = talk.sortedWith(compareBy({ it.second }, { it.first.kind != "subtitle" }, { -(it.first.y + it.first.h) })).map { (i, old) ->
                 val (key, v, r) = gamePiece(i, style, sw, sh, gap)
-                fixedOwn += Piece(key, v, r, if (old) 0.6f else 1f)
+                // Dimmed only next to a newer line: a frame the reader missed must not make the line flash.
+                Piece(key, v, r, if (old && talk.any { !it.second && it.first.kind == "subtitle" }) 0.6f else 1f)
             }
+            val lines = stackUp(stack.map { it.want }, gap)
+            lines.forEachIndexed { n, r -> if (r.top >= 0) fixedOwn += stack[n].copy(want = r) }
+            // Signs and prompts: each clear of the others, and none over a line being spoken.
+            val labels = other.sortedBy { -it.first.y }.map { (i, old) ->
+                val (key, v, r) = gamePiece(i, style, sw, sh, gap)
+                Piece(key, v, r, if (old) 0.6f else 1f)
+            }.filter { p -> lines.none { it.overlaps(p.want, 0) } }
+            stackUp(labels.map { it.want }, 1).forEachIndexed { n, r -> if (r.top >= 0 && lines.none { it.overlaps(r, 0) }) fixedOwn += labels[n].copy(want = r) }
             // Phone messages, laid out like a chat beside the phone (the phone stays readable): a column on the side
             // with more room, a clear gap from the phone's frame, each bubble level with its English bubble and
             // stacked without overlapping; received messages on the column's left, sent ones on its right.
@@ -280,7 +304,8 @@ class OverlayRenderer(private val context: Context, private val layer: FrameLayo
         // The big word (WASTED) keeps its English; its Arabic goes under it, and the reason and buttons make way.
         val bigScreen = pageLines.any { it.role == "title" }
         if (style.display != "history") pageLines.forEachIndexed { n, i ->
-            pagePiece(i, n, style, sw, sh).let { (k, v, r) -> if (bigScreen && i.role != "title") movableOwn += Piece(k, v, r, 1f, 250) else fixedOwn += Piece(k, v, r, 1f, 250) }
+            // Known by its text, not its place in the list: a line read or missed above it must not make it blink.
+            pagePiece(i, pageLines.take(n).count { it.text == i.text }, style, sw, sh).let { (k, v, r) -> if (bigScreen && i.role != "title") movableOwn += Piece(k, v, r, 1f, 250) else fixedOwn += Piece(k, v, r, 1f, 250) }
         }
         // Boxes over English with no translation yet (areas set to "box straight away"): just the plate, on the English.
         if (style.display != "history") covers.forEachIndexed { n, i ->
@@ -326,6 +351,12 @@ class OverlayRenderer(private val context: Context, private val layer: FrameLayo
 
         val keep = pieces.map { it.key }.toMutableSet().apply { if (style.historySide != "off" && history.items.isNotEmpty()) add("history") }
         views.keys.filter { it !in keep }.forEach { layer.removeView(views.remove(it)) }
+        // Off unless asked for over adb (setprop log.tag.LughaDraw DEBUG): what came in and where it was drawn.
+        if (Log.isLoggable("LughaDraw", Log.DEBUG)) {
+            Log.d("LughaDraw", "sid=${sub?.sid} display=${style.display} " +
+                sent.joinToString { "in[${it.kind} ${it.area?.name} ${it.speaker} x=%.3f y=%.3f w=%.3f h=%.3f n=${it.lines} '${it.text.take(40)}']".format(java.util.Locale.US, it.x, it.y, it.w, it.h) } +
+                " => " + pieces.mapIndexed { n, p -> "${p.key.take(40)} ${rects[n]} a=${p.alpha}" }.joinToString())
+        }
         pieces.forEachIndexed { n, p -> put(p.key, p.view, rects[n], p.alpha, p.fadeMs ?: style.fadeMs) }
 
         if (style.readHold) hold.nextExpiry()?.let { main.postDelayed(again, (it - now).coerceIn(50, 5000)) }
@@ -335,12 +366,12 @@ class OverlayRenderer(private val context: Context, private val layer: FrameLayo
 
     /**
      * One piece in the look of the game text it translates ([SubItem.kind], sent by the phone), placed so the English
-     * stays visible: a subtitle just above its English with the speaker in the game's colour; an objective above it in
+     * stays visible: a subtitle just above its English with the speaker in the game's colour; an objective beside it in
      * a frame; a copy of a hint or card box (its colours) right under the game's box; a label just left of a button
      * prompt; anything else above its English.
      */
     private fun gamePiece(i: SubItem, style: OverlayStyle, sw: Int, sh: Int, gap: Int, columnW: Int = 0): Triple<String, View, Rect> {
-        val kind = i.kind ?: if (i.speaker != null) "subtitle" else "plain"
+        val kind = i.kind ?: gameKind(i)
         val key = "g:$kind:${i.text}"
         val lineH = i.h * sh / i.lines.coerceAtLeast(1)
         val v = (views[key] as? TextView) ?: TextView(context)
@@ -363,7 +394,7 @@ class OverlayRenderer(private val context: Context, private val layer: FrameLayo
                 v.text = SpannableStringBuilder().apply {
                     i.speaker?.let {
                         append("‏").append(it).append(":‏ ")
-                        setSpan(ForegroundColorSpan(i.nameColor ?: amber), 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                        setSpan(ForegroundColorSpan(i.nameColor?.let(::bright) ?: amber), 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                     }
                     append(KeywordColours.spans(i.text, i.marked))
                 }
@@ -372,7 +403,8 @@ class OverlayRenderer(private val context: Context, private val layer: FrameLayo
                 v.setShadowLayer(px * 0.18f, 0f, px * 0.05f, shadow)
             }
             "objective" -> {
-                px = (lineH * 1.05f * style.fontScale).coerceIn(sh * 0.024f, sh * 0.045f)
+                // One size: the reader's height for this line changes from frame to frame.
+                px = (sh * 0.026f * style.fontScale).coerceIn(sh * 0.02f, sh * 0.045f)
                 maxW = (sw * 0.6f).toInt()
                 v.text = KeywordColours.spans(i.text, i.marked)
                 v.setTextColor(Color.WHITE)
@@ -440,9 +472,21 @@ class OverlayRenderer(private val context: Context, private val layer: FrameLayo
                 left = ex - gap * 2 - w
                 top = ey + eh / 2f - h / 2f
             }
+            "objective" -> {
+                // Right beside its English, level with it: above it is where the game writes its subtitles.
+                left = ex + ew + px * 0.8f
+                top = ey + eh / 2f - h / 2f
+                if (left + w > sw * 0.98f) left = ex - px * 0.8f - w
+                if (left < 0) { left = ex + ew / 2f - w / 2f; top = minOf(ey - gap, 0.845f * sh) - h }
+            }
             "message" -> { // the caller places message bubbles beside the phone
                 left = ex
                 top = ey
+            }
+            "subtitle" -> {
+                // The game centres its subtitles; text caught beside one (a button, a sign) must not pull it aside.
+                left = (if (i.inSubtitleBand()) sw / 2f else ex + ew / 2f) - w / 2f
+                top = subtitleBottom(i) * sh - h
             }
             else -> {
                 left = ex + ew / 2f - w / 2f
@@ -543,6 +587,15 @@ class OverlayRenderer(private val context: Context, private val layer: FrameLayo
         val fill = GradientDrawable().apply { setColor(Color.argb(225, 14, 14, 20)); cornerRadius = px * 0.12f }
         val stroke = (px * 0.1f).toInt().coerceAtLeast(3)
         return android.graphics.drawable.LayerDrawable(arrayOf(edge, fill)).apply { setLayerInset(1, stroke, stroke, stroke, stroke) }
+    }
+
+    /** A speaker's colour light enough to read on the picture: the sample sometimes catches what is behind the name. */
+    private fun bright(c: Int): Int {
+        val l = (0.2126f * Color.red(c) + 0.7152f * Color.green(c) + 0.0722f * Color.blue(c)) / 255f
+        if (l >= 0.6f) return c
+        val t = (0.6f - l) / (1f - l)
+        fun up(v: Int) = (v + (255 - v) * t).toInt()
+        return Color.rgb(up(Color.red(c)), up(Color.green(c)), up(Color.blue(c)))
     }
 
     /** The game's text colour when it reads on [bg]; otherwise white or near-black, whichever does. */

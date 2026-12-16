@@ -46,6 +46,137 @@ fun arrange(wanted: List<Rect>, old: List<Boolean>, screenW: Int, screenH: Int, 
     return out.map { it!! }
 }
 
+/**
+ * Game style: the kind a piece is drawn as. Centred text in the game's subtitle band (80–93.5% of the height) is spoken,
+ * even when the reader missed the speaker's name (a short line then looked like an objective) or the picture behind it
+ * was plain enough to pass for a hint box. Mission hints sit lower (from 94%); button prompts keep their kind.
+ */
+fun gameKind(i: SubItem): String {
+    val kind = i.kind ?: if (i.speaker != null) "subtitle" else "plain"
+    val cx = i.x + i.w / 2f
+    val cy = i.y + i.h / 2f
+    return when {
+        kind == "prompt" || kind == "message" -> kind
+        i.inSubtitleBand() -> "subtitle"
+        // "Tip: …" in the hint card at the top left: "Tip" was read as a speaker.
+        kind == "subtitle" && i.area?.instructions == true && cy < 0.7f -> "box"
+        // The same card in a frame where its plate didn't look plain.
+        kind == "plain" && i.area?.instructions == true && i.x < 0.06f && cy in 0.2f..0.5f -> "box"
+        // The caller's name on the phone card at the right, taken for a subtitle in some frames.
+        kind == "subtitle" && i.speaker == null && cx > 0.6f -> "box"
+        // "Sit on the couch": a mission hint under the subtitles, with or without a plain picture behind it.
+        (kind == "box" || kind == "plain") && cy > 0.935f && kotlin.math.abs(cx - 0.5f) < 0.1f -> "objective"
+        else -> kind
+    }
+}
+
+/**
+ * Game style: text caught in the picture that is not worth drawing (recorded in real play): with no Arabic in it (a
+ * number plate, a button's letter), on the small map (its "N" for north, over and over), or a speck the size of one
+ * letter near the subtitles.
+ */
+fun isScrap(i: SubItem): Boolean {
+    if (i.text.none { it in '\u0621'..'\u064A' }) return true
+    if (i.speaker != null || i.kind == "prompt" || i.kind == "message" || i.y + i.h / 2f < 0.74f) return false
+    return i.x + i.w < 0.2f || (i.w < 0.028f && i.x < 0.78f)
+}
+
+/** Over the middle of the screen, with its last row where the game draws subtitles. */
+fun SubItem.inSubtitleBand(): Boolean {
+    val lastRow = y + h - h / lines.coerceAtLeast(1) / 2f
+    return x < 0.5f && x + w > 0.5f && kotlin.math.abs(x + w / 2f - 0.5f) < 0.2f && lastRow in 0.8f..0.935f
+}
+
+/** The bottom edge (fraction of the screen) of the Arabic for a subtitle: one steady place just above the game's two
+ *  subtitle rows, whether the English has one row or two; higher only for a taller English. A scrap read above the
+ *  subtitle (a sign, a logo) stretches its box and counts as a row, so a third row only counts for a long line. */
+fun subtitleBottom(i: SubItem): Float {
+    if (!i.inSubtitleBand()) return i.y - 0.006f
+    val rows = i.lines.coerceIn(1, if (i.text.length >= 85 && i.h >= 0.095f) 3 else 2)
+    return minOf(0.845f, i.y + i.h - minOf(i.h, 0.027f + (rows - 1) * 0.036f) - 0.006f)
+}
+
+/**
+ * Game style: the same line keeps the same look while it is on screen, though the reader sees it a little differently
+ * in every frame (recorded in real play):
+ * - a speaker's name once read stays, so the line doesn't shift sideways when a frame misses it;
+ * - the tightest English box stays while the subtitle's last row does, so the line doesn't bounce;
+ * - two translations taking turns for the same English ("A", "B", "A") settle on one.
+ */
+class GameSteady {
+    private class Known(val item: SubItem, val at: Long)
+    private class Spot(var item: SubItem, var at: Long) { val texts = linkedMapOf(item.text to item); var pinned: SubItem? = null }
+
+    private val known = HashMap<String, Known>()
+    private val spots = mutableListOf<Spot>()
+
+    /** Texts that lost to the other reading of the same English: not to be kept on screen as an earlier line. */
+    val dropped = mutableSetOf<String>()
+
+    fun update(items: List<SubItem>, now: Long): List<SubItem> {
+        dropped.clear()
+        known.values.removeAll { now - it.at > 6000 }
+        spots.removeAll { now - it.at > 3000 }
+        return items.filterNot(::isScrap).map { settle(it.copy(kind = gameKind(it)), now) }.map { steady(it, now) }.distinctBy { it.kind to it.text }
+    }
+
+    fun clear() { known.clear(); spots.clear(); dropped.clear() }
+
+    private fun near(a: Float, b: Float, by: Float) = kotlin.math.abs(a - b) < by
+
+    private fun settle(i: SubItem, now: Long): SubItem {
+        if (i.kind == "prompt" || i.kind == "message") return i
+        val s = spots.firstOrNull { near(it.item.x, i.x, 0.012f) && near(it.item.w, i.w, 0.012f) && near(it.item.y + it.item.h, i.y + i.h, 0.02f) }
+        if (s == null) { spots += Spot(i, now); return i }
+        s.at = now
+        val before = s.item
+        s.item = i
+        val pinned = s.pinned
+        if (i.text !in s.texts && pinned != null) { // a new line of the same width
+            s.pinned = null
+            s.texts.clear()
+        }
+        val back = i.text in s.texts && i.text != before.text
+        s.texts[i.text] = if (i.speaker == null) s.texts[i.text] ?: i else i
+        if (back && s.pinned == null) {
+            val all = s.texts.values
+            s.pinned = all.firstOrNull { it.speaker != null } ?: all.firstOrNull { a -> a.text != i.text && a.text.contains(i.text) } ?: i
+        }
+        val p = s.pinned ?: return i
+        dropped += s.texts.keys - p.text
+        return if (p.text == i.text) i else p.copy(x = i.x, y = i.y, w = i.w, h = i.h, lines = i.lines)
+    }
+
+    private fun steady(i: SubItem, now: Long): SubItem {
+        if (i.kind != "subtitle") return i
+        val k = known[i.text]?.item
+        var out = i
+        if (k != null) {
+            if (k.speaker != null && (i.speaker == null || i.speaker == k.speaker)) out = out.copy(speaker = k.speaker, nameColor = k.nameColor ?: i.nameColor)
+            if (k.h <= i.h && near(k.y + k.h, i.y + i.h, 0.015f)) out = out.copy(x = k.x, y = k.y, w = k.w, h = k.h, lines = k.lines)
+        }
+        known[i.text] = Known(out, now)
+        return out
+    }
+}
+
+/**
+ * Places lines that share a spot, each clear of the others: the first of [wanted] stays, the next ones move up until
+ * they touch none of those placed before (nothing moves down, where the English is).
+ */
+fun stackUp(wanted: List<Rect>, gap: Int): List<Rect> {
+    val placed = mutableListOf<Rect>()
+    for (w in wanted) {
+        var r = w
+        while (true) {
+            val hit = placed.filter { it.overlaps(r, gap - 1) }.minByOrNull { it.top } ?: break
+            r = r.movedTo(hit.top - gap - r.height)
+        }
+        placed += r
+    }
+    return placed
+}
+
 /** How long a line stays up at least, so it can be read: longer text, longer time. */
 fun readMillis(text: String): Long = (900L + 55L * text.length).coerceIn(1500L, 5000L)
 
@@ -59,7 +190,8 @@ class ReadingHold(private val maxOld: Int = 1) {
 
     private val entries = LinkedHashMap<String, Entry>()
 
-    private fun SubItem.isDialogue() = speaker != null || text.length >= 14
+    // In game style signs, hints and prompts go with their English: kept, they covered the next one.
+    private fun SubItem.isDialogue() = (kind == null || kind == "subtitle") && (speaker != null || text.length >= 14)
 
     fun update(items: List<SubItem>, now: Long) {
         val keys = items.map { it.text }.toSet()
@@ -90,6 +222,9 @@ class ReadingHold(private val maxOld: Int = 1) {
 
     /** When the next earlier line runs out of time (to redraw then), or null when none is waiting. */
     fun nextExpiry(): Long? = entries.values.filter { it.goneAt != null }.minOfOrNull { it.since + readMillis(it.item.text) }
+
+    /** Takes [texts] off at once (another reading of a line that is on screen). */
+    fun forget(texts: Set<String>) { entries.keys.removeAll(texts) }
 
     fun clear() = entries.clear()
 }

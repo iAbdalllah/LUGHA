@@ -646,14 +646,27 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     }
     final groups = <int, List<int>>{};
     for (var n = 0; n < ev.lines.length; n++) {
+      if (display.display == 'game' && area[n] >= 0 && area[n] < areas.length && _dialogueArea(areas[area[n]]) && isSpeck(ev.lines[n])) continue;
       groups.putIfAbsent(area[n], () => []).add(n);
     }
     final items = <Map<String, dynamic>>[];
     final shown = <String>[];
     final look0 = look;
+    // Text beside a subtitle (a button label at the right) is a group of its own: it neither breaks the subtitle's match
+    // nor stretches its box.
+    final parts = <(int, List<int>)>[];
     for (final MapEntry(key: a, value: idx) in groups.entries) {
       if (a < 0 || a >= areas.length) continue;
+      final main = _dialogueArea(areas[a]) && display.display == 'game' ? centredLines(idx, ev.boxes) : idx;
+      parts.add((a, main));
+      final side = idx.where((n) => !main.contains(n)).toList();
+      if (side.isNotEmpty) parts.add((a, side));
+    }
+    for (final (a, read) in parts) {
       final area = areas[a];
+      // The subtitle starts at its speaker: a scrap read above it is left out of the text and of its box.
+      final spoken = fromSpeaker([for (final n in read) ev.lines[n]]);
+      final idx = read.sublist(read.length - spoken.length);
       // "Only sure matches": in this area a loosely read line shows nothing rather than a guess.
       Hit? look(String q) { final h = look0(q); return h != null && (!area.sure || sure(h)) ? h : null; }
       // "Box straight away": the English is covered as soon as it shows, while there is no translation for it (yet).
@@ -663,7 +676,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
         final r = bs.map((b) => b[0] + b[2]).reduce(math.max), b = bs.map((b) => b[1] + b[3]).reduce(math.max);
         items.add({'text': '', 'cover': true, 'x': x, 'y': y, 'w': r - x, 'h': b - y, 'lines': idx.length, 'area': area.tvStyle()});
       }
-      final text = fromSpeaker([for (final n in idx) ev.lines[n]]).join(' ').trim();
+      final text = spoken.join(' ').trim();
       String? target, speaker, marked;
       final f = findLine(text, look);
       if (f != null) {
@@ -695,8 +708,9 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
           final t = p.found.map(_shown).join('  ');
           final m = _markedOrNull(p.found, '  ');
           final b = p.box, tone = p.first < ev.tones.length ? ev.tones[p.first] : null;
-          final kind = elementKind(english: ev.lines[p.first], box: b, tone: tone, dialogueArea: _dialogueArea(area), scene: p.found.first.hit.scene);
-          items.add({'text': t, 'marked': ?m, 'x': b[0], 'y': b[1], 'w': b[2], 'h': b[3], 'lines': p.lines, 'area': area.tvStyle(), ...gameFields(kind, tone)});
+          final who = p.found.length == 1 ? p.found.first.hit.speaker ?? speakerName(p.found.first.speaker) : null;
+          final kind = elementKind(english: ev.lines[p.first], box: b, tone: tone, dialogueArea: _dialogueArea(area), speaker: who, scene: p.found.first.hit.scene);
+          items.add({'text': t, 'marked': ?m, 'speaker': ?who, 'x': b[0], 'y': b[1], 'w': b[2], 'h': b[3], 'lines': p.lines, 'area': area.tvStyle(), ...gameFields(kind, tone)});
           shown.add(t);
         }
         continue;

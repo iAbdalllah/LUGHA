@@ -107,4 +107,102 @@ class SubtitleLayoutTest {
         assertEquals(listOf(b, c), h.items)
         assertEquals(3L, h.changedAt)
     }
+
+    // ---- Game style, from photos of real play (PS5, 2026-12-16) ----
+
+    private fun game(kind: String, x: Float, y: Float, w: Float, h: Float, lines: Int = 1) = SubItem("بتوصلنا للغوص ولا لا؟", null, x, y, w, h, lines, kind = kind)
+
+    @Test
+    fun aSubtitleWhoseNameWasMissedIsNotAnObjective() {
+        assertEquals("subtitle", gameKind(game("objective", 0.415f, 0.888f, 0.22f, 0.027f))) // "You gonna get us to the dive or not?"
+        assertEquals("subtitle", gameKind(game("box", 0.4f, 0.888f, 0.2f, 0.027f))) // over a plain sky
+        assertEquals("objective", gameKind(game("objective", 0.43f, 0.94f, 0.14f, 0.025f))) // "Get in Brian's truck"
+        assertEquals("box", gameKind(game("box", 0.02f, 0.27f, 0.22f, 0.06f, 2)))
+        assertEquals("prompt", gameKind(game("prompt", 0.4f, 0.888f, 0.2f, 0.02f)))
+    }
+
+    @Test
+    fun theArabicKeepsOnePlaceForOneRowTwoRowsAndAStrayScrapAbove() {
+        assertEquals(0.845f, subtitleBottom(game("subtitle", 0.4f, 0.888f, 0.2f, 0.027f)), 0.001f)
+        assertEquals(0.845f, subtitleBottom(game("subtitle", 0.35f, 0.853f, 0.3f, 0.064f, 2)), 0.01f)
+        assertEquals(0.845f, subtitleBottom(game("subtitle", 0.35f, 0.73f, 0.45f, 0.185f, 2)), 0.01f)
+    }
+
+    @Test
+    fun linesSharingASpotStackUpward() {
+        val now = Rect(700, 820, 500, 50)
+        val before = Rect(500, 815, 900, 50)
+        val out = stackUp(listOf(now, before, before), 6)
+        assertEquals(now, out[0])
+        for (a in out.indices) for (b in 0 until a) assertFalse(out[a].overlaps(out[b], 0))
+        assertTrue(out[2].bottom <= out[1].top && out[1].bottom <= out[0].top)
+    }
+
+    // ---- Recorded in an hour of real play (PS5, 2026-12-16) ----
+
+    private fun read(text: String, kind: String, speaker: String?, x: Float, y: Float, w: Float, h: Float, lines: Int = 1) = SubItem(text, speaker, x, y, w, h, lines, kind = kind)
+
+    @Test
+    fun scrapsOfThePictureAreNotDrawn() {
+        val scraps = listOf(
+            read("شمال", "subtitle", null, 0.17f, 0.894f, 0.01f, 0.016f), // the small map's "N"
+            read("L35P", "subtitle", null, 0.49f, 0.758f, 0.07f, 0.087f), // a number plate
+            read("d", "box", null, 0.62f, 0.804f, 0.02f, 0.018f),
+            read("أنا", "box", null, 0.59f, 0.794f, 0.01f, 0.016f),
+        )
+        val lines = listOf(
+            read("إيه", "objective", null, 0.46f, 0.892f, 0.07f, 0.021f),
+            read("كينتون", "box", null, 0.82f, 0.913f, 0.04f, 0.019f), // the caller on the phone card
+            read("كوكايين", "prompt", null, 0.21f, 0.964f, 0.05f, 0.021f),
+        )
+        assertEquals(lines.map { it.text }, GameSteady().update(scraps + lines, 0).map { it.text })
+    }
+
+    @Test
+    fun aLineNeitherShiftsNorBouncesWhileItIsOnScreen() {
+        val g = GameSteady()
+        val text = "ماكل تاكو يا ورع؟ ولا أنت دايم كذا مليان هبال؟"
+        val frames = listOf(
+            read(text, "subtitle", "Local", 0.399f, 0.858f, 0.202f, 0.059f, 2),
+            read(text, "subtitle", "Local", 0.399f, 0.828f, 0.202f, 0.088f, 3),
+            read(text, "objective", null, 0.399f, 0.854f, 0.203f, 0.063f, 2),
+            read(text, "subtitle", "Local", 0.399f, 0.794f, 0.241f, 0.129f, 5),
+        )
+        val out = frames.mapIndexed { n, f -> g.update(listOf(f), n * 200L).single() }
+        assertEquals(setOf("Local"), out.map { it.speaker }.toSet())
+        assertEquals(setOf("subtitle"), out.map { it.kind }.toSet())
+        assertEquals(1, out.map { subtitleBottom(it) }.toSet().size)
+        assertEquals(0.845f, subtitleBottom(out[0]), 0.001f)
+    }
+
+    @Test
+    fun twoReadingsOfOneEnglishLineSettleOnOne() {
+        val g = GameSteady()
+        val a = read("وش قاعد تسوي أنت؟", "subtitle", "Local", 0.416f, 0.892f, 0.167f, 0.025f)
+        val b = read("لوسيا، وش قاعدة تسوين؟", "objective", null, 0.415f, 0.892f, 0.169f, 0.025f)
+        val shown = listOf(a, b, a, b, b).mapIndexed { n, f -> g.update(listOf(f), n * 150L).single().text }
+        assertEquals(listOf(a.text, b.text, a.text, a.text, a.text), shown)
+        assertEquals(setOf(b.text), g.dropped)
+        // The next line has the same width by chance: it shows.
+        val next = read("خلاص بنمشي الحين", "subtitle", "Local", 0.416f, 0.892f, 0.167f, 0.025f)
+        assertEquals(next.text, g.update(listOf(next), 900).single().text)
+    }
+
+    @Test
+    fun hintsAndMissionLinesKeepTheirOwnLook() {
+        val card = app.lugha.tv.link.AreaStyle(place = "below", look = "card")
+        assertTrue(card.instructions)
+        assertEquals("box", gameKind(read("تلميحة: ركّز عشان تشوف", "subtitle", "Tip", 0.024f, 0.282f, 0.21f, 0.079f, 4).copy(area = card)))
+        assertEquals("box", gameKind(read("فتش المنطقة عن أشياء ثمينة", "plain", null, 0.03f, 0.279f, 0.2f, 0.024f).copy(area = card)))
+        assertEquals("objective", gameKind(read("اجلس على الـ كنبة", "box", null, 0.444f, 0.946f, 0.112f, 0.024f)))
+        assertEquals("box", gameKind(read("كينتون", "subtitle", null, 0.82f, 0.913f, 0.04f, 0.019f)))
+    }
+
+    @Test
+    fun signsAreNotKeptOnceTheirEnglishIsGone() {
+        val hold = ReadingHold()
+        hold.update(listOf(read("نوسترا سينيورا ديل أوسيو", "box", null, 0.6f, 0.777f, 0.15f, 0.029f)), 0)
+        hold.update(emptyList(), 100)
+        assertTrue(hold.visible(150).isEmpty())
+    }
 }
